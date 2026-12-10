@@ -1,0 +1,9 @@
+{
+  "ENV": "staging",
+  "APP_NAME": "Drivo STG",
+  "API_BASE_URL": "https://api-stg.drivo.vn/v1",
+  "WS_URL": "wss://ws-stg.drivo.vn/v1",
+  "MAP_STYLE_URL": "https://maps-stg.drivo.vn/style.json",
+  "SUPPORT_HOTLINE": "1900-0000-00",
+  "ENABLE_DEBUG_BANNER": false
+}

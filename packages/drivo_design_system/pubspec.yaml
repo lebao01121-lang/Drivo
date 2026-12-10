@@ -1,0 +1,20 @@
+name: drivo_design_system
+description: Hệ thống thiết kế (Theme 2 vai trò Khách thuê / Chủ xe và các component dùng chung) của Drivo.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  drivo_core:
+    path: ../drivo_core
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

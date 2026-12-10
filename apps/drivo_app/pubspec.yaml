@@ -1,0 +1,34 @@
+name: drivo_app
+description: Ứng dụng di động cho thuê xe ô tô tự lái Drivo (Single-App, Dual-Role).
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  cupertino_icons: ^1.0.8
+  drivo_analytics:
+    path: ../../packages/drivo_analytics
+  drivo_api_client:
+    path: ../../packages/drivo_api_client
+  drivo_core:
+    path: ../../packages/drivo_core
+  drivo_design_system:
+    path: ../../packages/drivo_design_system
+  drivo_l10n:
+    path: ../../packages/drivo_l10n
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.0
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

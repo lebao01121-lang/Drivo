@@ -1,0 +1,6 @@
+# Sao chép tệp này thành `android/key.properties` (KHÔNG BAO GIỜ commit key.properties hay *.jks lên Git).
+# Trên CI/CD, tệp này được sinh tự động từ Secret Manager.
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyPassword=CHANGE_ME_KEY_PASSWORD
+keyAlias=drivo-upload
+storeFile=../secrets/drivo-upload-keystore.jks

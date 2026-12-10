@@ -1,0 +1,12 @@
+name: drivo_core
+description: Hạ tầng lõi thuần Dart dùng chung cho Drivo (Money VND, AppFailure, Result, AppEnv).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dev_dependencies:
+  test: ^1.26.0

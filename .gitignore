@@ -1,0 +1,222 @@
+# ===========================
+# Drivo Monorepo .gitignore
+# ===========================
+
+# Dart / Flutter / Pub
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.generated/
+*.g.dart.tmp
+coverage/
+**/coverage/
+.melos_tool/
+
+# Giữ pubspec.lock ở root workspace để đảm bảo bản build lặp lại được;
+# chỉ bỏ qua lockfile phụ nếu phát sinh ngoài root (pub workspace dùng 1 lockfile chung).
+apps/**/pubspec.lock
+packages/**/pubspec.lock
+plugins/**/pubspec.lock
+
+# Android / Gradle
+**/android/.gradle/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/**/GeneratedPluginRegistrant.java
+**/android/**/GeneratedPluginRegistrant.kt
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.hprof
+
+# iOS / macOS / Xcode
+**/ios/Flutter/.last_build_id
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/app.flx
+**/ios/Flutter/app.zip
+**/ios/Flutter/flutter_assets/
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/ServiceDefinitions.json
+**/ios/Runner/GeneratedPluginRegistrant.*
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/DerivedData/
+**/ios/*.xcworkspace/xcuserdata/
+**/ios/*.xcodeproj/xcuserdata/
+**/ios/*.xcodeproj/project.xcworkspace/xcuserdata/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.pbxuser
+xcuserdata/
+
+# ===========================
+# 1. SKILL & AI AGENT (CHẶN TUYỆT ĐỐI)
+# ===========================
+.agent/
+.agents/
+.antigravity/
+.gemini/
+.claude/
+.cursor/
+.windsurf/
+.codex/
+skills/
+**/skills/
+SKILL.md
+**/SKILL.md
+*.skill
+*.skill.json
+*skill*.md
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+
+# ===========================
+# 2. TÀI LIỆU MARKDOWN (CHẶN TẤT CẢ TRỪ README.md Ở ROOT)
+# ===========================
+*.md
+*.MD
+*.markdown
+!/README.md
+!/readme.md
+
+# ===========================
+# 3. BÍ MẬT, CHỨNG CHỈ & KHÓA API (CHẶN TUYỆT ĐỐI)
+# ===========================
+*.jks
+*.keystore
+*.p12
+*.p8
+*.cer
+*.pem
+*.mobileprovision
+*.key
+*.crt
+*.pfx
+*.der
+*.gpg
+*.asc
+*.ppk
+id_rsa*
+id_ed25519*
+key.properties
+**/key.properties
+local.properties
+**/local.properties
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+**/GoogleService-Info.plist
+firebase_app_id_file.json
+**/firebase_app_id_file.json
+*service-account*.json
+*service_account*.json
+firebase-adminsdk*.json
+**/firebase_options*.dart
+firebase_options*.dart
+AuthKey_*.p8
+sentry.properties
+**/sentry.properties
+fastlane/AuthKey*
+.env
+.env.*
+*.env
+!.env.example
+env.json
+**/env.json
+secrets/
+**/secrets/
+config/*.local.json
+*.secret
+*.secrets
+*secret*.json
+*secret*.yaml
+*secret*.yml
+*secret*.properties
+*secret*.txt
+*secret*.dart
+*apikey*
+*api_key*
+*api-key*
+api_keys.*
+apikeys.*
+*credential*
+*credentials*
+credentials/
+**/credentials/
+*.tfvars
+*.tfvars.json
+*.token
+*token*.json
+*token*.txt
+.npmrc
+.netrc
+
+# ===========================
+# 4. SQL, CƠ SỞ DỮ LIỆU & BACKUP (CHẶN TUYỆT ĐỐI)
+# ===========================
+*.sql
+*.SQL
+*.sql.gz
+*.sql.zip
+*.sql.bz2
+*.sql.bak
+*.dump
+*.dmp
+*.bak
+*.backup
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.s3db
+*.sl3
+*.mdb
+*.accdb
+*.rdb
+*.aof
+*.psql
+*.mysql
+sql/
+**/sql/
+dumps/
+**/dumps/
+db_backups/
+**/db_backups/
+
+# IDE / OS
+.idea/
+!.idea/codeStyles/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+*.tmp
+*.swp
+*~

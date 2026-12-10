@@ -1,0 +1,13 @@
+name: drivo_l10n
+description: Gói đa ngôn ngữ (vi mặc định, en) của Drivo, sẵn sàng tích hợp flutter gen-l10n.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter

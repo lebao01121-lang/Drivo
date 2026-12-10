@@ -1,0 +1,9 @@
+name: drivo_analytics
+description: Lớp bao Analytics & Crashlytics có che dữ liệu cá nhân nhạy cảm (tuân thủ Luật BVDLCN 91/2025).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace

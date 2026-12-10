@@ -1,0 +1,13 @@
+name: drivo_api_client
+description: Tầng giao tiếp API của Drivo (sẵn sàng sinh tự động từ OpenAPI spec của Backend).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  drivo_core:
+    path: ../drivo_core

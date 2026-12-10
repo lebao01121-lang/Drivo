@@ -1,0 +1,17 @@
+name: drivo_workspace
+description: Monorepo Dart pub workspace cho dự án ứng dụng thuê xe tự lái Drivo.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - apps/drivo_app
+  - packages/drivo_core
+  - packages/drivo_design_system
+  - packages/drivo_l10n
+  - packages/drivo_api_client
+  - packages/drivo_analytics
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
