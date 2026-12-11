@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Drivo Staging" type="FlutterRunConfigurationType" factoryName="Flutter">
-    <option name="additionalArgs" value="--flavor staging --dart-define-from-file=../../config/staging.json" />
+    <option name="additionalArgs" value="--dart-define-from-file=../../config/staging.json" />
     <option name="buildFlavor" value="staging" />
     <option name="filePath" value="$PROJECT_DIR$/apps/drivo_app/lib/main.dart" />
     <method v="2" />

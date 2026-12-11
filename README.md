@@ -72,12 +72,16 @@ Push-Location packages\drivo_design_system; flutter test; Pop-Location
 Push-Location apps\drivo_app; flutter test; Pop-Location
 ```
 
-### Chạy ứng dụng theo từng flavor
+### Chạy ứng dụng trên Android Studio
 
-Trong Android Studio, chọn trực tiếp một trong 3 cấu hình đã dựng sẵn ở `.run/`:
-- **Drivo Dev** (`vn.drivo.app.dev` · `config/dev.json`)
-- **Drivo Staging** (`vn.drivo.app.stg` · `config/staging.json`)
-- **Drivo Prod** (`vn.drivo.app` · `config/prod.json`)
+1. Mở thư mục gốc `d:\github\Drivo` trong Android Studio, cấu hình **Settings → Languages & Frameworks → Flutter** (trỏ tới thư mục Flutter SDK, ví dụ `D:\dev\flutter`) và bật Dart support trong **Languages & Frameworks → Dart**.
+   *(Nếu muốn mở riêng app mà không cần cấu hình thêm ở root, bạn cũng có thể mở trực tiếp `d:\github\Drivo\apps\drivo_app`.)*
+2. Mở **`Device Manager`** (biểu tượng điện thoại bên phải Android Studio) và khởi chạy máy ảo Android (ví dụ **`Medium Phone`**) hoặc cắm điện thoại Android đã bật USB Debugging.
+3. Trên thanh công cụ trên cùng, chọn một trong 3 cấu hình đã dựng sẵn trong `.run/`:
+   - **Drivo Dev** (`vn.drivo.app.dev` · `config/dev.json`)
+   - **Drivo Staging** (`vn.drivo.app.stg` · `config/staging.json`)
+   - **Drivo Prod** (`vn.drivo.app` · `config/prod.json`)
+4. Bấm **Run (`▶`)** hoặc **Debug (`🐞`)**.
 
 Hoặc chạy bằng dòng lệnh từ `apps/drivo_app`:
 
