@@ -1,5 +1,5 @@
 name: drivo_api_client
-description: Tầng giao tiếp API của Drivo (sẵn sàng sinh tự động từ OpenAPI spec của Backend).
+description: Tầng giao tiếp API của Drivo đồng bộ với OpenAPI v0 của Backend (Dio, Auth Refresh Queue, Idempotency-Key, SPKI Pinning, PII-Redacted Logging).
 version: 0.1.0
 publish_to: none
 
@@ -9,5 +9,15 @@ environment:
 resolution: workspace
 
 dependencies:
+  crypto: ^3.0.6
+  dio: ^5.8.0
+  drivo_analytics:
+    path: ../drivo_analytics
   drivo_core:
     path: ../drivo_core
+  meta: ^1.16.0
+  uuid: ^4.5.1
+
+dev_dependencies:
+  test: ^1.26.0
+  yaml: ^3.1.2
