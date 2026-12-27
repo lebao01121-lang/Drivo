@@ -1,0 +1,224 @@
+# Drivo Production SRE Alert Rules (PrometheusRule — Single-Document YAML)
+# Aligned 1:1 with backend/src/observability/metrics.service.ts (/v1/metrics)
+# Covers ALL 6 Continuous Financial/Security Invariants + Mobile Crash-Free < 99.5% Rollback Trigger
+# + OWASP/Law 91/2025 Security Anomalies + Vietnam Production Availability SLOs.
+# ZERO PII in alert labels or annotations (Law 91/2025/QH15).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: drivo-production-sre-alerts
+  namespace: drivo-prod-vn
+  labels:
+    app.kubernetes.io/part-of: drivo
+    prometheus: drivo-vn-prod
+    role: alert-rules
+  annotations:
+    drivo.vn/alertmanager-routes: "finance-p1,soc-24x7-p1,mobile-release-guard,security-ops,sre-oncall"
+    drivo.vn/metrics-endpoint: "/v1/metrics"
+    drivo.vn/pii-redaction: "strict-zero-pii"
+    drivo.vn/remote-engine-cutoff-policy: "PROHIBITED_ZERO_ENDPOINTS"
+spec:
+  groups:
+    - name: drivo.financial-and-security-invariants
+      interval: 30s
+      rules:
+        - alert: LEDGER_IMBALANCE
+          expr: |
+            min(drivo_invariant_status{invariant="LEDGER_IMBALANCE"}) == 0
+            or sum(increase(drivo_invariant_breaches_total{invariant="LEDGER_IMBALANCE"}[5m])) > 0
+          for: 0m
+          labels:
+            severity: critical
+            priority: P1
+            domain: finance
+            invariant: LEDGER_IMBALANCE
+            pager: finance-sre-oncall
+          annotations:
+            summary: "[P1] Double-Entry Ledger imbalance detected (SUM(debit) != SUM(credit))"
+            description: "Drivo Continuous Invariant Verifier detected an unbalanced Double-Entry Ledger journal (value={{ $value }}). Freeze automated payout settlement and audit latest journal entries via GET /v1/admin/observability/invariants immediately."
+            runbook: "https://ops.drivo.vn/runbooks/ledger-imbalance"
+
+        - alert: PSP_RECONCILIATION_DRIFT
+          expr: |
+            min(drivo_invariant_status{invariant="PSP_RECONCILIATION_DRIFT"}) == 0
+            or sum(increase(drivo_invariant_breaches_total{invariant="PSP_RECONCILIATION_DRIFT"}[5m])) > 0
+          for: 5m
+          labels:
+            severity: critical
+            priority: P1
+            domain: finance
+            invariant: PSP_RECONCILIATION_DRIFT
+            pager: finance-sre-oncall
+          annotations:
+            summary: "[P1] PSP T+1 settlement reconciliation drift or Pre-auth hold > 7 days"
+            description: "Reconciliation drift detected between Double-Entry Ledger and licensed PSP (TGTT) T+1 report, or a Hosted 3DS2 card pre-authorization exceeded the mandatory <= 7-day hold ceiling."
+            runbook: "https://ops.drivo.vn/runbooks/psp-reconciliation-drift"
+
+        - alert: TAX_ENGINE_DRIFT
+          expr: |
+            min(drivo_invariant_status{invariant="TAX_ENGINE_DRIFT"}) == 0
+            or sum(increase(drivo_invariant_breaches_total{invariant="TAX_ENGINE_DRIFT"}[5m])) > 0
+          for: 5m
+          labels:
+            severity: critical
+            priority: P1
+            domain: tax-compliance
+            invariant: TAX_ENGINE_DRIFT
+            pager: finance-sre-oncall
+          annotations:
+            summary: "[P1] Tax Engine drift detected (Decree 117/2025 withholding or B2B VAT TT78)"
+            description: "Calculated withholding tax (Decree 117/2025/ND-CP) or B2B VAT e-Invoice (PDF/XML TT78) drifted from posted ledger records. Verify system_configs tax rates and tax journal reconciliation."
+            runbook: "https://ops.drivo.vn/runbooks/tax-engine-drift"
+
+        - alert: IOT_KEYLESS_SLA_BREACH
+          expr: |
+            min(drivo_invariant_status{invariant="IOT_KEYLESS_SLA_BREACH"}) == 0
+            or sum(increase(drivo_invariant_breaches_total{invariant="IOT_KEYLESS_SLA_BREACH"}[5m])) > 0
+          for: 2m
+          labels:
+            severity: critical
+            priority: P1
+            domain: iot-keyless
+            invariant: IOT_KEYLESS_SLA_BREACH
+            pager: iot-sre-oncall
+          annotations:
+            summary: "[P1] Tier-2 IoT Keyless unlock SLA < 99.5% or fallback wait > 5 minutes"
+            description: "Tier-2 BLE/4G Digital Key success rate dropped below 99.5% or remote technical support fallback wait exceeded 5 minutes. Verify 3-Tier fallback (L1 BLE/4G -> L2 Keypad OTP -> L3 Smart Key-box)."
+            runbook: "https://ops.drivo.vn/runbooks/iot-keyless-sla-breach"
+
+        - alert: SOC_L4_SLA_BREACH
+          expr: |
+            min(drivo_invariant_status{invariant="SOC_L4_SLA_BREACH"}) == 0
+            or sum(increase(drivo_invariant_breaches_total{invariant="SOC_L4_SLA_BREACH"}[5m])) > 0
+          for: 1m
+          labels:
+            severity: critical
+            priority: P1
+            domain: security-soc
+            invariant: SOC_L4_SLA_BREACH
+            pager: soc-24x7-commander
+          annotations:
+            summary: "[P1] Dual-GPS SOC L4 critical incident unacknowledged > 10 minutes"
+            description: "An active Dual-GPS L4 incident (wire-cut or jamming cross-correlation) exceeded the mandatory < 10-minute SOC 24/7 acknowledgement SLA. Escalate to SOC Commander and prepare Police Legal Pack (Reminder: remote engine cut-off is strictly prohibited)."
+            runbook: "https://ops.drivo.vn/runbooks/soc-l4-sla-breach"
+
+        - alert: FINE_SUPPORT_CIRCUIT_TRIP
+          expr: |
+            min(drivo_invariant_status{invariant="FINE_SUPPORT_CIRCUIT_TRIP"}) == 0
+            or sum(increase(drivo_invariant_breaches_total{invariant="FINE_SUPPORT_CIRCUIT_TRIP"}[5m])) > 0
+          for: 1m
+          labels:
+            severity: critical
+            priority: P1
+            domain: risk-control
+            invariant: FINE_SUPPORT_CIRCUIT_TRIP
+            pager: finance-sre-oncall
+          annotations:
+            summary: "[P1] Traffic Fine Support Pilot loss_ratio > 80% — Circuit Breaker TRIPPED"
+            description: "Traffic fine support pilot loss ratio exceeded 80%. Confirm flag_v15_fine_support_pilot circuit breaker automatically switched OFF and audit BR-08 traffic fine exposure."
+            runbook: "https://ops.drivo.vn/runbooks/fine-support-circuit-breaker"
+
+    - name: drivo.mobile-release-stability
+      interval: 60s
+      rules:
+        - alert: MOBILE_CRASH_FREE_BELOW_99_5
+          expr: |
+            drivo_mobile_crash_free_sessions_ratio < 0.995
+            and drivo_mobile_sessions_total >= 500
+          for: 5m
+          labels:
+            severity: critical
+            priority: P1
+            domain: mobile-release
+            invariant: MOBILE_CRASH_FREE_BELOW_99_5
+            pager: mobile-release-oncall
+            auto_action: halt_rollout
+          annotations:
+            summary: "[P1] Mobile Crash-Free Sessions < 99.5% — HALT STAGED ROLLOUT"
+            description: "Mobile Crash-Free Sessions fell to {{ $value | humanizePercentage }} on {{ $labels.platform }} (version={{ $labels.version }}, stage={{ $labels.stage }}%). Execute `node scripts/release_rollback_guard.mjs` and halt Google Play staged rollout (`fastlane android halt_rollout`) or pause iOS 7-day Phased Release (`fastlane ios pause_phased_release`) immediately."
+            runbook: "https://ops.drivo.vn/runbooks/mobile-rollback-guard"
+
+        - alert: MOBILE_COLD_START_P95_BUDGET_BREACH
+          expr: histogram_quantile(0.95, sum(rate(drivo_mobile_cold_start_ms_bucket[15m])) by (le, platform)) > 2500
+          for: 15m
+          labels:
+            severity: warning
+            priority: P2
+            domain: mobile-performance
+          annotations:
+            summary: "[P2] Mobile cold start P95 exceeded 2.5s budget"
+            description: "Cold start P95 on {{ $labels.platform }} is {{ $value }}ms (> 2500ms budget)."
+            runbook: "https://ops.drivo.vn/runbooks/mobile-performance"
+
+    - name: drivo.security-and-vietnam-availability
+      interval: 30s
+      rules:
+        - alert: DRIVO_BACKEND_READINESS_DOWN
+          expr: up{job="drivo-backend"} == 0
+          for: 1m
+          labels:
+            severity: critical
+            priority: P1
+            domain: platform-sre
+            pager: sre-oncall
+          annotations:
+            summary: "[P1] Drivo Backend pod down or /v1/metrics unreachable in vn-hcm-1"
+            description: "One or more drivo-backend pods in drivo-prod-vn became unreachable or failed /v1/health/ready for > 1 minute."
+            runbook: "https://ops.drivo.vn/runbooks/backend-readiness"
+
+        - alert: DRIVO_API_HIGH_5XX_ERROR_RATE
+          expr: |
+            (
+              sum(rate(drivo_http_requests_total{status=~"5.."}[5m]))
+              / clamp_min(sum(rate(drivo_http_requests_total[5m])), 1)
+            ) > 0.01
+          for: 3m
+          labels:
+            severity: critical
+            priority: P1
+            domain: platform-sre
+            pager: sre-oncall
+          annotations:
+            summary: "[P1] Drivo Backend HTTP 5xx rate exceeded 1%"
+            description: "Backend 5xx error ratio is {{ $value | humanizePercentage }} over the last 5 minutes."
+            runbook: "https://ops.drivo.vn/runbooks/api-5xx-spike"
+
+        - alert: DRIVO_API_HIGH_P95_LATENCY
+          expr: histogram_quantile(0.95, sum(rate(drivo_http_request_duration_seconds_bucket[5m])) by (le)) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+            priority: P2
+            domain: platform-sre
+          annotations:
+            summary: "[P2] Drivo Backend P95 latency exceeded 500ms (0.5s)"
+            description: "Backend P95 latency is {{ $value }}s over 5 minutes; inspect HPA scaling and PostgreSQL/Redis locks."
+            runbook: "https://ops.drivo.vn/runbooks/api-latency"
+
+        - alert: DRIVO_SECURITY_IDOR_OR_APPCHECK_SURGE
+          expr: |
+            sum(increase(drivo_security_idor_denied_total[5m])) > 20
+            or sum(increase(drivo_app_check_rejected_total[5m])) > 100
+          for: 2m
+          labels:
+            severity: warning
+            priority: P2
+            domain: security-ops
+            pager: security-ops
+          annotations:
+            summary: "[P2] Elevated Anti-IDOR denials or Firebase App Check 401 rejections"
+            description: "Unusual spike in Anti-IDOR or Play Integrity/App Attest rejections detected in the last 5 minutes. Inspect WAF and tiered rate limits."
+            runbook: "https://ops.drivo.vn/runbooks/security-anomalies"
+
+        - alert: DRIVO_SECURITY_PII_REVEAL_SPIKE
+          expr: sum(increase(drivo_security_pii_reveals_total[15m])) > 50
+          for: 5m
+          labels:
+            severity: warning
+            priority: P2
+            domain: law-91-2025-privacy
+            pager: security-ops
+          annotations:
+            summary: "[P2] Unusual volume of JIT PII reveals (> 50 in 15m)"
+            description: "Audit append-only pii_access_audit_logs for reasonCode and ticketId legitimacy under Law 91/2025/QH15."
+            runbook: "https://ops.drivo.vn/runbooks/pii-reveal-audit"

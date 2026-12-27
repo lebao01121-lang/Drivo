@@ -1,0 +1,220 @@
+# Google Play Data Safety & Android 2026 Compliance Declaration — Drivo Mobile App
+schema_version: "1.0"
+last_reviewed_utc: "2026-12-13T00:00:00Z"
+
+application:
+  package_name_prod: "vn.drivo.app"
+  package_name_staging: "vn.drivo.app.stg"
+  package_name_dev: "vn.drivo.app.dev"
+  app_name: "Drivo"
+  category: "Auto & Vehicles / Travel & Local"
+  target_market: "VN"
+  primary_languages:
+    - "vi"
+    - "en"
+
+android_platform_compliance:
+  compile_sdk: 36
+  target_sdk: 36
+  min_sdk: 26
+  ndk_version: "28.2.13676358"
+  elf_page_size_support_kb: 16
+  use_legacy_jni_packaging: false
+  allow_backup: false
+  r8_minify_enabled: true
+  shrink_resources_enabled: true
+  dart_obfuscation_enabled: true
+  split_debug_info_symbols: true
+  release_aab_size_budget_mb: 40
+  foreground_only_location: true
+  background_location_declared: false
+  bluetooth_scan_never_for_location: true
+  camera_only_handover_no_gallery_access: true
+  prohibited_sdk_audit:
+    legacy_ble_wrapper_absent: true
+    legacy_ffmpeg_wrapper_absent: true
+
+security_practices:
+  encrypted_in_transit: true
+  transport_controls:
+    - "TLS 1.3 for all REST (api.drivo.vn) and WebSocket (ws.drivo.vn) traffic"
+    - "SPKI SHA-256 certificate pinning (primary + backup pins) on both Dio REST and dart:io WebSocket"
+    - "Emergency SPKI pin rotation via Remote Config without app republish"
+  encrypted_at_rest: true
+  storage_controls:
+    - "Android Keystore / Keychain via flutter_secure_storage for JWT session tokens and Ed25519 OfflineAccessToken"
+    - "Backend KMS AES-256-GCM envelope encryption + HMAC-SHA256 blind index for statutory PII (CCCD, GPLX, Passport, Tax ID, Bank Account)"
+    - "FLAG_SECURE hardware screen capture blocking on eKYC, Contract, Payment QR, Pre-auth, Key-box PIN, Tier-2 Digital Key, and Owner Earnings screens"
+    - "TempEvidenceCacheCleaner zero-fills RAM buffers and overwrites/deletes temporary handover & eKYC files after confirmed upload"
+    - "Talsec freeRASP prod HARD-BLOCK policy on financial, eKYC, and Tier-2 Digital Key BLE actions when root/hook/tamper/overlay detected"
+    - "100% log/analytics/Crashlytics routed through PiiRedactor; console output silenced in release builds"
+  account_deletion:
+    in_app_deletion_supported: true
+    in_app_route: "/profile/settings -> DELETE /v1/users/me"
+    web_deletion_url: "https://drivo.vn/account-deletion"
+    statutory_archive_disclosure: "Completed tax, e-invoice (Decree 117/2025), and active dispute/contract records are anonymized or retained strictly per Vietnam statutory periods (Personal Data Protection Law 91/2025)."
+  independent_consent_groups:
+    - "BASIC"
+    - "BIOMETRIC"
+    - "LOCATION"
+    - "SCORING"
+    - "MARKETING"
+  cross_app_tracking: false
+  data_sold_to_third_parties: false
+
+data_safety_declarations:
+  - category: "Personal info"
+    data_type: "Name"
+    collected: true
+    shared: true
+    shared_with: "Contract counterparty (Renter/Owner) and licensed trip insurer strictly upon confirmed booking"
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Fraud prevention, security, and compliance"
+      - "Account management"
+
+  - category: "Personal info"
+    data_type: "Email address"
+    collected: true
+    shared: false
+    ephemeral: false
+    required_for_core_functionality: false
+    purposes:
+      - "App functionality"
+      - "Account management"
+
+  - category: "Personal info"
+    data_type: "Phone number"
+    collected: true
+    shared: false
+    shared_with: "Masked inside in-app chat; emergency JIT reveal logged append-only with mandatory reasonCode & ticketId"
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Fraud prevention, security, and compliance"
+      - "Account management"
+
+  - category: "Personal info"
+    data_type: "User IDs"
+    collected: true
+    shared: false
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Account management"
+      - "Fraud prevention, security, and compliance"
+
+  - category: "Personal info"
+    data_type: "Other personal info (eKYC CCCD NFC, ICAO 9303 e-Passport NFC, Driver License OCR, VNeID Seller & Tax ID)"
+    collected: true
+    shared: true
+    shared_with: "Licensed eKYC verification vendor and Vietnam tax authority filings (Decree 117/2025 / Law 122/2025)"
+    ephemeral: false
+    local_device_retention: "ZERO — ephemeral RAM buffers zero-filled immediately after verification"
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Fraud prevention, security, and compliance"
+
+  - category: "Financial info"
+    data_type: "Purchase history & Payment reconciliation records"
+    collected: true
+    shared: true
+    shared_with: "SBV-licensed Payment Intermediaries (TGTT) via Hosted 3DS2 / VietQR (PCI DSS SAQ-A — Drivo never collects raw PAN/CVV)"
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Fraud prevention, security, and compliance"
+
+  - category: "Location"
+    data_type: "Approximate location (Foreground only)"
+    collected: true
+    shared: false
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+
+  - category: "Location"
+    data_type: "Precise location (Foreground only — search, 500m Tier-2 Digital Key geofence, 16+ point handover evidence)"
+    collected: true
+    shared: false
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Fraud prevention, security, and compliance"
+
+  - category: "Photos and videos"
+    data_type: "Photos and short walkaround videos (Camera-only 16+ point Check-in/Check-out WORM evidence)"
+    collected: true
+    shared: true
+    shared_with: "Booking counterparty and insurer strictly for handover/dispute evidence"
+    ephemeral: false
+    local_device_cleanup: "Temp files zero-wiped via TempEvidenceCacheCleaner after confirmed WORM upload"
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Fraud prevention, security, and compliance"
+
+  - category: "Messages"
+    data_type: "Other in-app messages (Structured trip chat, Make-an-Offer, Micro-Claim)"
+    collected: true
+    shared: false
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "App functionality"
+      - "Fraud prevention, security, and compliance"
+
+  - category: "App info and performance"
+    data_type: "Crash logs & Diagnostics (100% PII-redacted via PiiRedactor)"
+    collected: true
+    shared: false
+    ephemeral: false
+    required_for_core_functionality: false
+    purposes:
+      - "Analytics"
+      - "App functionality"
+
+  - category: "Device or other IDs"
+    data_type: "Device attestation & push notification token (Play Integrity / freeRASP / FCM)"
+    collected: true
+    shared: false
+    ephemeral: false
+    required_for_core_functionality: true
+    purposes:
+      - "Fraud prevention, security, and compliance"
+      - "App functionality"
+
+permissions_justification:
+  - permission: "android.permission.CAMERA"
+    required_hardware: false
+    justification: "Live camera capture for eKYC Liveness, driver license OCR, and anti-fraud 16+ point vehicle handover inspection."
+  - permission: "android.permission.NFC"
+    required_hardware: false
+    justification: "Read Vietnam chip-based citizen ID (CCCD) and ICAO 9303 e-Passport chips during eKYC; graceful fallback provided for non-NFC devices."
+  - permission: "android.permission.BLUETOOTH_SCAN"
+    flags: "neverForLocation"
+    required_hardware: false
+    justification: "Foreground-only discovery of Tier-2 certified vehicle IoT box during active rental unlock/lock; never used to infer physical location."
+  - permission: "android.permission.BLUETOOTH_CONNECT"
+    required_hardware: false
+    justification: "Encrypted BLE Challenge-Response handshake with Tier-2 vehicle IoT box after local_auth biometric confirmation."
+  - permission: "android.permission.ACCESS_FINE_LOCATION"
+    required_hardware: false
+    justification: "Foreground-only discovery of nearby vehicles, 500m pre-unlock geofence check, and GPS-watermarked handover evidence."
+  - permission: "android.permission.ACCESS_COARSE_LOCATION"
+    required_hardware: false
+    justification: "Foreground-only city/district vehicle discovery with P2P privacy blur radius."
+  - permission: "android.permission.POST_NOTIFICATIONS"
+    required_hardware: false
+    justification: "Transactional booking approvals, 15-minute payment hold reminders, handover alerts, and SOS notifications."
+  - permission: "android.permission.USE_BIOMETRIC"
+    required_hardware: false
+    justification: "Re-authentication prior to Tier-1 Key-box PIN reveal, Tier-2 Digital Key BLE commands, contract signing, and primary bank account updates."

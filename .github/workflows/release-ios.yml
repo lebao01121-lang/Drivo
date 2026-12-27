@@ -1,0 +1,273 @@
+name: Release iOS (Obfuscated IPA, PrivacyInfo, Crashlytics dSYM & Phased 7d)
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target iOS environment config (staging or prod)"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - prod
+      release_track:
+        description: "Fastlane App Store Connect release lane"
+        required: true
+        default: "beta_testflight"
+        type: choice
+        options:
+          - beta_testflight
+          - release_phased_7d
+          - pause_phased_release
+      telemetry_json:
+        description: "Optional Crashlytics telemetry JSON for automated rollback guard (Crash-Free >= 99.5%)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-ios-${{ inputs.environment || 'prod' }}
+  cancel-in-progress: false
+
+jobs:
+  pre-release-gates:
+    name: Automated Compliance Audit & Rollback Guard Self-Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install backend dependencies for YAML/OpenAPI audit parser
+        working-directory: backend
+        run: npm ci
+
+      - name: Run Monorepo Compliance Audit (0 violations required)
+        run: node scripts/drivo_compliance_audit.mjs
+
+      - name: Verify Automated Rollback Guard self-test (Crash-Free >= 99.5%)
+        run: node scripts/release_rollback_guard.mjs --self-test
+
+  build-and-deploy-ios:
+    name: Build Obfuscated IPA, Upload dSYM & Deploy TestFlight / 7-Day Phased Release (macOS 15)
+    needs: pre-release-gates
+    runs-on: macos-15
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'prod' }}
+    timeout-minutes: 45
+    env:
+      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'prod' }}
+      RELEASE_TRACK: ${{ github.event_name == 'workflow_dispatch' && inputs.release_track || 'beta_testflight' }}
+      TELEMETRY_JSON: ${{ inputs.telemetry_json || '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Ruby 3.3 & Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install Fastlane CLI
+        run: gem install fastlane --no-document
+
+      - name: Setup Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Install Flutter workspace dependencies
+        run: flutter pub get
+
+      - name: Validate PrivacyInfo.xcprivacy, Info.plist & Entitlements (Apple Store Gate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          INFO_PLIST="apps/drivo_app/ios/Runner/Info.plist"
+          PRIVACY_MANIFEST="apps/drivo_app/ios/Runner/PrivacyInfo.xcprivacy"
+          ENTITLEMENTS="apps/drivo_app/ios/Runner/Runner.entitlements"
+
+          plutil -lint "$INFO_PLIST"
+          plutil -lint "$PRIVACY_MANIFEST"
+          plutil -lint "$ENTITLEMENTS"
+          find plugins -name 'PrivacyInfo.xcprivacy' -exec plutil -lint {} +
+
+          # Zero Always/Background Location allowed
+          if grep -Eq 'NSLocationAlwaysUsageDescription|NSLocationAlwaysAndWhenInUseUsageDescription' "$INFO_PLIST"; then
+            echo "ERROR: NSLocationAlways* keys are forbidden in Info.plist."
+            exit 1
+          fi
+          if grep -Fq '<key>UIBackgroundModes</key>' "$INFO_PLIST" && grep -A5 '<key>UIBackgroundModes</key>' "$INFO_PLIST" | grep -Fq '<string>location</string>'; then
+            echo "ERROR: UIBackgroundModes: location is forbidden in Info.plist."
+            exit 1
+          fi
+
+          # Verify bilingual BLE, NFC ICAO 9303 AID, Privacy Tracking=false & Required Reason APIs
+          for required_key in \
+            NSBluetoothAlwaysUsageDescription \
+            NSBluetoothPeripheralUsageDescription \
+            NFCReaderUsageDescription \
+            NSCameraUsageDescription \
+            NSLocationWhenInUseUsageDescription \
+            NSFaceIDUsageDescription \
+            A0000002471001; do
+            grep -Fq "$required_key" "$INFO_PLIST" || {
+              echo "ERROR: Missing required key '$required_key' in $INFO_PLIST."
+              exit 1
+            }
+          done
+
+          grep -A1 '<key>NSPrivacyTracking</key>' "$PRIVACY_MANIFEST" | grep -Fq '<false/>'
+          for reason_code in CA92.1 C617.1 E174.1 35F9.1; do
+            grep -Fq "$reason_code" "$PRIVACY_MANIFEST" || {
+              echo "ERROR: Missing Required Reason API code '$reason_code' in $PRIVACY_MANIFEST."
+              exit 1
+            }
+          done
+          echo "OK: iOS PrivacyInfo.xcprivacy, Info.plist & Entitlements passed release validation."
+
+      - name: Import ephemeral Apple signing certificate & provisioning profile
+        shell: bash
+        env:
+          IOS_DISTRIBUTION_CERT_P12: ${{ secrets.IOS_DISTRIBUTION_CERT_P12 }}
+          IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${GOOGLE_SERVICE_INFO_PLIST_BASE64:-}" ]; then
+            echo "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > apps/drivo_app/ios/Runner/GoogleService-Info.plist
+          fi
+
+          if [ -n "${IOS_DISTRIBUTION_CERT_P12:-}" ] && [ -n "${IOS_DISTRIBUTION_CERT_PASSWORD:-}" ] && [ -n "${IOS_PROVISIONING_PROFILE_BASE64:-}" ]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/drivo-signing.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            echo "$IOS_DISTRIBUTION_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+            echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/drivo_appstore.mobileprovision"
+
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$RUNNER_TEMP/dist.p12" -P "$IOS_DISTRIBUTION_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            echo "IOS_SIGNING_READY=true" >> "$GITHUB_ENV"
+            echo "Ephemeral Apple Distribution Keychain configured."
+          else
+            echo "IOS_SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "::notice::Apple Distribution secrets not set; will run --no-codesign obfuscated release verification build."
+          fi
+
+      - name: Build obfuscated iOS IPA with split debug info
+        working-directory: apps/drivo_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$IOS_SIGNING_READY" = "true" ]; then
+            flutter build ipa --release \
+              --obfuscate \
+              --split-debug-info=build/symbols/ios \
+              --export-method app-store \
+              --dart-define-from-file="../../config/${TARGET_ENV}.json"
+            IPA_FILE="$(find build/ios/ipa -maxdepth 1 -type f -name '*.ipa' | head -n1)"
+            test -n "$IPA_FILE"
+            echo "IOS_IPA_PATH=apps/drivo_app/$IPA_FILE" >> "$GITHUB_ENV"
+          else
+            flutter build ios --release --no-codesign \
+              --obfuscate \
+              --split-debug-info=build/symbols/ios \
+              --dart-define-from-file="../../config/${TARGET_ENV}.json"
+          fi
+
+      - name: Package & Upload dSYM + Dart Symbols to Firebase Crashlytics
+        shell: bash
+        env:
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          DSYM_DIR="apps/drivo_app/build/ios/archive/Runner.xcarchive/dSYMs"
+          mkdir -p apps/drivo_app/build/symbols/ios-package
+          cp -R apps/drivo_app/build/symbols/ios apps/drivo_app/build/symbols/ios-package/dart-symbols
+
+          if [ -d "$DSYM_DIR" ]; then
+            (cd "$DSYM_DIR" && zip -qr "$(pwd)/../../../../symbols/ios-package/Runner.dSYM.zip" .)
+            if [ -n "${FIREBASE_IOS_APP_ID:-}" ] && [ -n "${FIREBASE_TOKEN:-}" ]; then
+              npx --yes firebase-tools crashlytics:symbols:upload \
+                --app="$FIREBASE_IOS_APP_ID" \
+                "$DSYM_DIR"
+              echo "Uploaded iOS dSYMs to Firebase Crashlytics."
+            else
+              echo "::notice::FIREBASE_IOS_APP_ID / FIREBASE_TOKEN not configured; dSYMs packaged for release archive."
+            fi
+          fi
+
+      - name: Evaluate Crash-Free >= 99.5% Rollback Guard (auto-pause Phased Release on breach)
+        shell: bash
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TELEMETRY_JSON:-}" ]; then
+            set +e
+            node scripts/release_rollback_guard.mjs --platform ios --json "$TELEMETRY_JSON"
+            GUARD_EXIT=$?
+            set -e
+            if [ "$GUARD_EXIT" -eq 2 ]; then
+              echo "::error::iOS Crash-Free Sessions < 99.5%! Pausing 7-day App Store Phased Release..."
+              if [ -n "${APP_STORE_CONNECT_API_KEY_ID:-}" ] && [ -n "${APP_STORE_CONNECT_API_KEY_P8:-}" ]; then
+                (cd apps/drivo_app && fastlane ios pause_phased_release)
+              fi
+              exit 2
+            elif [ "$GUARD_EXIT" -ne 0 ]; then
+              exit "$GUARD_EXIT"
+            fi
+          else
+            node scripts/release_rollback_guard.mjs --self-test
+          fi
+
+      - name: Deploy to TestFlight or 7-Day App Store Phased Release via Fastlane
+        working-directory: apps/drivo_app
+        shell: bash
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APPLE_DEVELOPER_TEAM_ID: ${{ secrets.APPLE_DEVELOPER_TEAM_ID }}
+          APP_STORE_CONNECT_TEAM_ID: ${{ secrets.APP_STORE_CONNECT_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$IOS_SIGNING_READY" != "true" ] || [ -z "${APP_STORE_CONNECT_API_KEY_ID:-}" ] || [ -z "${APP_STORE_CONNECT_API_KEY_P8:-}" ]; then
+            echo "Dry-run: App Store Connect API secrets not configured. Verified Fastlane target: fastlane ios $RELEASE_TRACK"
+            exit 0
+          fi
+
+          fastlane ios "$RELEASE_TRACK"
+
+      - name: Cleanup ephemeral Apple keychain, certificates & GoogleService-Info.plist
+        if: always()
+        shell: bash
+        run: |
+          security delete-keychain "$RUNNER_TEMP/drivo-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/dist.p12" \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/drivo_appstore.mobileprovision" \
+            apps/drivo_app/ios/Runner/GoogleService-Info.plist

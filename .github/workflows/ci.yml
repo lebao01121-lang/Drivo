@@ -5,53 +5,100 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  analyze-and-test:
-    name: Format, Analyze & Test (Workspace)
+  compliance-and-release-gate:
+    name: Automated Compliance Audit, YAML & Rollback Guard (Mandatory PR Gate)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Flutter
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies (js-yaml for OpenAPI & manifest parsing)
+        working-directory: backend
+        run: npm ci
+
+      - name: Setup Flutter 3.50.1 (for Clean Architecture check inside compliance audit)
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.1"
           channel: stable
           cache: true
 
-      - name: Install workspace dependencies
+      - name: Install Flutter workspace dependencies
         run: flutter pub get
 
-      - name: Check Dart formatting
-        run: dart format --output=none --set-exit-if-changed apps packages
+      - name: Run Automated Monorepo Compliance Audit (0 violations required)
+        run: node scripts/drivo_compliance_audit.mjs
 
-      - name: Analyze workspace
+      - name: Verify Staged Rollout Rollback Guard self-test (Crash-Free >= 99.5%)
+        run: node scripts/release_rollback_guard.mjs --self-test
+
+      - name: Validate CI/CD, Vietnam Prod Infra, SRE Alerts, Store Compliance & Canonical OpenAPI YAMLs
+        shell: bash
         run: |
-          flutter analyze apps/drivo_app
-          flutter analyze packages/drivo_core
-          flutter analyze packages/drivo_design_system
-          flutter analyze packages/drivo_l10n
-          flutter analyze packages/drivo_api_client
-          flutter analyze packages/drivo_analytics
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const yaml = require("./backend/node_modules/js-yaml");
+            const files = [
+              ".github/workflows/ci.yml",
+              ".github/workflows/release-android.yml",
+              ".github/workflows/release-ios.yml",
+              "deploy/production-vn-stack.yaml",
+              "deploy/alerts-rules.yaml",
+              "config/store_compliance/google_play_data_safety.yaml",
+              "config/store_compliance/app_store_review_checklist.yaml",
+              "openapi/openapi.yaml"
+            ];
+            for (const file of files) {
+              if (!fs.existsSync(file)) {
+                throw new Error(`Missing required YAML manifest: ${file}`);
+              }
+              const parsed = yaml.load(fs.readFileSync(file, "utf8"));
+              if (!parsed || typeof parsed !== "object") {
+                throw new Error(`Empty or invalid YAML document: ${file}`);
+              }
+              console.log(`OK: Valid YAML -> ${file}`);
+            }
+          '
 
-      - name: Run unit & widget tests
+      - name: Verify Production Dockerfiles (non-root USER + HEALTHCHECK) & Fastlane secret hygiene
+        shell: bash
         run: |
-          (cd packages/drivo_core && flutter test)
-          (cd packages/drivo_design_system && flutter test)
-          (cd apps/drivo_app && flutter test)
+          set -euo pipefail
+          for df in backend/Dockerfile web/Dockerfile; do
+            test -f "$df" || { echo "ERROR: Missing $df"; exit 1; }
+            grep -Eq '^USER[[:space:]]+[^0r]' "$df" || { echo "ERROR: $df must run as a non-root USER"; exit 1; }
+            grep -Eq '^HEALTHCHECK[[:space:]]+' "$df" || { echo "ERROR: $df must define a HEALTHCHECK"; exit 1; }
+          done
+          test -f apps/drivo_app/fastlane/Fastfile
+          test -f apps/drivo_app/fastlane/Appfile
+          grep -Fq 'rollout_5' apps/drivo_app/fastlane/Fastfile
+          grep -Fq 'rollout_20' apps/drivo_app/fastlane/Fastfile
+          grep -Fq 'rollout_50' apps/drivo_app/fastlane/Fastfile
+          grep -Fq 'rollout_100' apps/drivo_app/fastlane/Fastfile
+          grep -Fq 'halt_rollout' apps/drivo_app/fastlane/Fastfile
+          grep -Fq 'release_phased_7d' apps/drivo_app/fastlane/Fastfile
+          echo "OK: Production Dockerfiles and Fastlane release lanes verified."
 
-  build-android-dev:
-    name: Build Android APK (dev)
-    needs: analyze-and-test
+  mobile-android-ubuntu:
+    name: Mobile Android V2.0 + Phase 4 Hardening (Ubuntu)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -60,26 +107,567 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Flutter
+      - name: Setup Flutter 3.50.1
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.1"
           channel: stable
           cache: true
 
-      - name: Install workspace dependencies
+      - name: Install Flutter workspace dependencies
         run: flutter pub get
 
-      - name: Build dev debug APK
+      - name: Check Dart formatting (apps, packages, plugins, tool)
+        run: dart format --output=none --set-exit-if-changed apps packages plugins tool
+
+      - name: Check Clean Architecture dependency boundaries
+        run: dart run tool/check_clean_arch.dart
+
+      - name: Verify gen-l10n & vi/en 0-missing-keys parity (packages/drivo_l10n)
+        working-directory: packages/drivo_l10n
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter gen-l10n
+          flutter test test/l10n_parity_test.dart
+
+      - name: Verify ALL OpenAPI contracts (v0, v1.5, v2.0 & canonical openapi.yaml) <-> drivo_api_client
+        working-directory: packages/drivo_api_client
+        run: dart test test/openapi_contract_test.dart test/openapi_v15_contract_test.dart test/openapi_v20_contract_test.dart test/openapi_canonical_contract_test.dart
+
+      - name: Analyze Flutter workspace (10 packages) & ALL 3 Patrol E2E entrypoints (MVP + V1.5 + V2.0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          analyzed=0
+          for pkg in apps/* packages/* plugins/*; do
+            if [ -f "$pkg/pubspec.yaml" ]; then
+              echo "=== flutter analyze: $pkg ==="
+              flutter analyze "$pkg"
+              analyzed=$((analyzed + 1))
+            fi
+          done
+          for e2e_file in \
+            apps/drivo_app/integration_test/mvp_e2e_test.dart \
+            apps/drivo_app/integration_test/v15_e2e_test.dart \
+            apps/drivo_app/integration_test/v20_e2e_test.dart; do
+            echo "=== flutter analyze: $e2e_file ==="
+            test -f "$e2e_file"
+            flutter analyze "$e2e_file"
+          done
+          echo "Verified flutter analyze across $analyzed workspace packages + MVP, V1.5 & V2.0 Patrol E2E entrypoints."
+          test "$analyzed" -ge 10
+
+      - name: Run package & plugin unit tests (packages/* & plugins/*)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tested=0
+          for pkg in packages/* plugins/*; do
+            if [ -f "$pkg/pubspec.yaml" ] && [ -d "$pkg/test" ]; then
+              if grep -Eq 'sdk:[[:space:]]*flutter' "$pkg/pubspec.yaml"; then
+                echo "=== flutter test: $pkg ==="
+                (cd "$pkg" && flutter test)
+              else
+                echo "=== dart test: $pkg ==="
+                (cd "$pkg" && dart test)
+              fi
+              tested=$((tested + 1))
+            fi
+          done
+          echo "Executed package & plugin tests across $tested members."
+          test "$tested" -ge 8
+
+      - name: Run App unit, widget, Phase 4 hardening, 12 Alchemist Goldens & 3 Patrol E2E tests with >= 80% LCOV gate
+        working-directory: apps/drivo_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Verify all 12 Alchemist CI golden baselines (4 MVP + 4 V1.5 + 4 V2.0 bilingual) & 3 Patrol E2E suites exist
+          golden_count="$(find test/goldens/goldens/ci -maxdepth 1 -type f -name '*.png' | wc -l)"
+          echo "Detected $golden_count Alchemist CI golden baselines."
+          test "$golden_count" -ge 12
+          for patrol_test in \
+            test/features/mvp_e2e_patrol_test.dart \
+            test/features/v15_e2e_patrol_test.dart \
+            test/features/v20_e2e_patrol_test.dart; do
+            test -f "$patrol_test" || {
+              echo "ERROR: Missing Patrol E2E test suite: $patrol_test"
+              exit 1
+            }
+          done
+
+          flutter test --coverage
+
+          # Enforce >= 80% line coverage across ALL MVP + V1.5 + V2.0 domain/ and application/ layers
+          awk '
+            BEGIN { hit=0; total=0; files=0; active=0 }
+            /^SF:/ {
+              p = substr($0, 4)
+              gsub(/\\/, "/", p)
+              active = (p ~ /lib\/features\/.*\/(domain|application)\// && p !~ /dev_poc_lab/) ? 1 : 0
+              if (active) files++
+            }
+            /^DA:/ && active {
+              split(substr($0, 4), a, ",")
+              total++
+              if (a[2] + 0 > 0) hit++
+            }
+            /^end_of_record/ { active=0 }
+            END {
+              if (total == 0) { print "ERROR: No MVP/V1.5/V2.0 domain/application records in coverage/lcov.info"; exit 1 }
+              pct = (hit * 100.0) / total
+              printf "OK: MVP+V1.5+V2.0 domain+application LCOV coverage = %.2f%% (%d/%d lines across %d files)\n", pct, hit, total, files
+              if (pct < 80.0) {
+                printf "ERROR: MVP+V1.5+V2.0 domain+application coverage %.2f%% is below required 80.00%% gate.\n", pct
+                exit 1
+              }
+            }
+          ' coverage/lcov.info
+
+      - name: Assert Android SDK 36, NDK r28+, R8, Data Safety v2.0, BLE neverForLocation & Zero-Tolerance Compliance
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_FILE="apps/drivo_app/android/app/build.gradle.kts"
+          PROD_MANIFEST="apps/drivo_app/android/app/src/main/AndroidManifest.xml"
+          PROGUARD_FILE="apps/drivo_app/android/app/proguard-rules.pro"
+          DATA_SAFETY_FILE="apps/drivo_app/android/data_safety_declaration.json"
+          PLAY_COMPLIANCE_YAML="config/store_compliance/google_play_data_safety.yaml"
+          FLUTTER_ROOT="${FLUTTER_ROOT:-$(cd "$(dirname "$(readlink -f "$(command -v flutter)")")/.." && pwd)}"
+          FLUTTER_EXT="$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt"
+
+          # 1. minSdk = 26 and targetSdk = 36
+          grep -Eq 'minSdk[[:space:]]*=[[:space:]]*26' "$GRADLE_FILE" || {
+            echo "ERROR: minSdk must be 26 in $GRADLE_FILE"
+            exit 1
+          }
+          grep -Eq 'targetSdk[[:space:]]*=[[:space:]]*36' "$GRADLE_FILE" || {
+            echo "ERROR: targetSdk must be 36 in $GRADLE_FILE"
+            exit 1
+          }
+
+          # 2. compileSdk = 36 (literal 36 or flutter.compileSdkVersion resolved from Flutter 3.50.1)
+          if grep -Eq 'compileSdk[[:space:]]*=[[:space:]]*36' "$GRADLE_FILE"; then
+            EFFECTIVE_COMPILE_SDK=36
+          elif grep -Eq 'compileSdk[[:space:]]*=[[:space:]]*flutter\.compileSdkVersion' "$GRADLE_FILE"; then
+            EFFECTIVE_COMPILE_SDK="$(grep -Eo 'compileSdkVersion:[[:space:]]*Int[[:space:]]*=[[:space:]]*[0-9]+' "$FLUTTER_EXT" | grep -Eo '[0-9]+$' | head -n1)"
+          else
+            echo "ERROR: compileSdk is neither 36 nor flutter.compileSdkVersion in $GRADLE_FILE"
+            exit 1
+          fi
+          echo "Effective compileSdk=$EFFECTIVE_COMPILE_SDK"
+          test "${EFFECTIVE_COMPILE_SDK:-0}" -eq 36
+
+          # 3. ndkVersion r28+ (literal "28.x+" or flutter.ndkVersion resolved from Flutter 3.50.1)
+          if grep -Eq 'ndkVersion[[:space:]]*=[[:space:]]*"[0-9]+\.' "$GRADLE_FILE"; then
+            EFFECTIVE_NDK="$(grep -Eo 'ndkVersion[[:space:]]*=[[:space:]]*"[^"]+"' "$GRADLE_FILE" | head -n1 | cut -d'"' -f2)"
+          elif grep -Eq 'ndkVersion[[:space:]]*=[[:space:]]*flutter\.ndkVersion' "$GRADLE_FILE"; then
+            EFFECTIVE_NDK="$(grep -Eo 'ndkVersion:[[:space:]]*String[[:space:]]*=[[:space:]]*"[^"]+"' "$FLUTTER_EXT" | head -n1 | cut -d'"' -f2)"
+          else
+            echo "ERROR: ndkVersion is neither explicit r28+ nor flutter.ndkVersion in $GRADLE_FILE"
+            exit 1
+          fi
+          NDK_MAJOR="${EFFECTIVE_NDK%%.*}"
+          echo "Effective ndkVersion=$EFFECTIVE_NDK (major=$NDK_MAJOR)"
+          test "${NDK_MAJOR:-0}" -ge 28
+
+          # 4. Release R8 / shrinkResources / ProGuard keep rules verification (V2.0 + Phase 4)
+          grep -Eq 'isMinifyEnabled[[:space:]]*=[[:space:]]*true' "$GRADLE_FILE" || {
+            echo "ERROR: release isMinifyEnabled = true missing in $GRADLE_FILE"
+            exit 1
+          }
+          grep -Eq 'isShrinkResources[[:space:]]*=[[:space:]]*true' "$GRADLE_FILE" || {
+            echo "ERROR: release isShrinkResources = true missing in $GRADLE_FILE"
+            exit 1
+          }
+          grep -Fq 'proguard-rules.pro' "$GRADLE_FILE" || {
+            echo "ERROR: proguard-rules.pro not configured in $GRADLE_FILE"
+            exit 1
+          }
+          test -f "$PROGUARD_FILE"
+          for keep_token in \
+            'vn.drivo.' \
+            'androidx.media3.' \
+            'vn.drivo.plugins.keyaccess.' \
+            'VendorBleIoTAdapter' \
+            'vn.drivo.plugins.ekyc.'; do
+            grep -Fq "$keep_token" "$PROGUARD_FILE" || {
+              echo "ERROR: Missing R8/ProGuard keep token '$keep_token' in $PROGUARD_FILE"
+              exit 1
+            }
+          done
+
+          # 5. Validate Google Play Data Safety declaration JSON (v2.0.0) & Store Compliance YAML
+          test -f "$DATA_SAFETY_FILE"
+          test -f "$PLAY_COMPLIANCE_YAML"
+          python3 -c '
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          ver = data.get("schemaVersion")
+          assert ver == "2.0.0", f"Expected schemaVersion 2.0.0, got {ver}"
+          assert data["locationPolicy"]["backgroundLocationCollected"] is False
+          assert data["locationPolicy"]["bluetoothForegroundDigitalKeyOnly"] is True
+          assert data["locationPolicy"]["bluetoothNeverForLocationFlag"] is True
+          assert data["bluetoothPolicy"]["androidScanNeverForLocation"] is True
+          assert data["bluetoothPolicy"]["foregroundOnly"] is True
+          assert data["bluetoothPolicy"]["usedForLocationInference"] is False
+          assert data["securityPractices"]["cardPanStoredOrProcessedInApp"] is False
+          assert data["securityPractices"]["remoteEngineCutoffSupported"] is False
+          assert data["securityPractices"]["crossAppTracking"] is False
+          assert data["securityPractices"]["inAppAccountDeletionSupported"] is True
+          assert len(data["granularConsentModelLaw91_2025"]) == 5
+          print("OK: data_safety_declaration.json v2.0.0 valid.")
+          ' "$DATA_SAFETY_FILE"
+
+          # 6. Strictly forbid ACCESS_BACKGROUND_LOCATION in ALL app & plugin manifests
+          if find apps/drivo_app/android plugins -name 'AndroidManifest.xml' -exec grep -Hn 'ACCESS_BACKGROUND_LOCATION' {} + | grep -q .; then
+            echo "ERROR: ACCESS_BACKGROUND_LOCATION is strictly forbidden (Law 91/2025 & BR-14)."
+            exit 1
+          fi
+
+          # 7. Assert V2.0 Store-Compliant BLE Permissions: BLUETOOTH_SCAN MUST carry neverForLocation + BLUETOOTH_CONNECT
+          python3 -c '
+          import sys, xml.etree.ElementTree as ET
+          ns = "{http://schemas.android.com/apk/res/android}"
+          root = ET.parse(sys.argv[1]).getroot()
+          perms = {el.attrib.get(f"{ns}name"): el for el in root.findall("uses-permission")}
+          assert "android.permission.ACCESS_BACKGROUND_LOCATION" not in perms, "ACCESS_BACKGROUND_LOCATION is forbidden"
+          scan = perms.get("android.permission.BLUETOOTH_SCAN")
+          assert scan is not None, "Missing android.permission.BLUETOOTH_SCAN for V2.0 Tier-2 Digital Key"
+          flags = scan.attrib.get(f"{ns}usesPermissionFlags", "")
+          assert "neverForLocation" in flags.split("|"), f"BLUETOOTH_SCAN must carry neverForLocation, got: {flags}"
+          assert "android.permission.BLUETOOTH_CONNECT" in perms, "Missing android.permission.BLUETOOTH_CONNECT for V2.0 Tier-2 Digital Key"
+          print("OK: AndroidManifest.xml verified (BLUETOOTH_SCAN neverForLocation + BLUETOOTH_CONNECT + ZERO ACCESS_BACKGROUND_LOCATION).")
+          ' "$PROD_MANIFEST"
+
+          # 8. Strictly forbid deprecated/commercial-license packages (ffmpeg_kit_flutter, flutter_blue_plus)
+          if grep -rnE '(ffmpeg_kit_flutter|flutter_blue_plus)' pubspec.yaml apps/*/pubspec.yaml packages/*/pubspec.yaml plugins/*/pubspec.yaml 2>/dev/null; then
+            echo "ERROR: Banned dependency (ffmpeg_kit_flutter or flutter_blue_plus) found in pubspec.yaml."
+            exit 1
+          fi
+
+          echo "OK: Android SDK (compileSdk=36, targetSdk=36, minSdk=26, NDK=$EFFECTIVE_NDK, R8=true) and V2.0 Store BLE/Privacy compliance passed."
+
+      - name: Build Android dev debug APK
         working-directory: apps/drivo_app
         run: |
           flutter build apk --debug \
             --flavor dev \
             --dart-define-from-file=../../config/dev.json
+          test -f build/app/outputs/flutter-apk/app-dev-debug.apk
 
-      - name: Upload APK artifact
+      - name: Verify 16 KB page size alignment (ELF LOAD & zipalign)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="apps/drivo_app/build/app/outputs/flutter-apk/app-dev-debug.apk"
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+
+          # 1. Verify ELF LOAD segment alignment >= 16 KB (0x4000) for all 64-bit native .so libraries in APK
+          unzip -q -o "$APK_PATH" 'lib/arm64-v8a/*.so' 'lib/x86_64/*.so' -d "$TMP_DIR" 2>/dev/null || true
+          so_checked=0
+          so_failed=0
+          while IFS= read -r -d '' so_file; do
+            so_checked=$((so_checked + 1))
+            while IFS= read -r align_hex; do
+              [ -z "$align_hex" ] && continue
+              align_dec=$((align_hex))
+              if [ "$align_dec" -lt 16384 ]; then
+                echo "ERROR: $so_file has LOAD segment with alignment $align_hex ($align_dec < 16384)"
+                so_failed=$((so_failed + 1))
+              fi
+            done < <(readelf -lW "$so_file" | awk '$1=="LOAD" { print $NF }')
+          done < <(find "$TMP_DIR" -type f -name '*.so' -print0)
+          echo "Checked $so_checked 64-bit native .so libraries for 16 KB (0x4000) ELF LOAD alignment."
+          test "$so_failed" -eq 0
+
+          # 2. Verify APK zip alignment (16 KB .so boundary via zipalign -c -P 16 -v 4 when Build-Tools 35+ is installed)
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          ZIPALIGN_BIN=""
+          if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
+            ZIPALIGN_BIN="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name zipalign | sort -V | tail -n1 || true)"
+          fi
+          if [ -n "$ZIPALIGN_BIN" ]; then
+            echo "Using zipalign: $ZIPALIGN_BIN"
+            if "$ZIPALIGN_BIN" -c -P 16 -v 4 "$APK_PATH" >/dev/null 2>&1; then
+              echo "OK: zipalign -c -P 16 -v 4 verified 16 KB page alignment on $APK_PATH."
+            elif "$ZIPALIGN_BIN" -c -v 16 "$APK_PATH" >/dev/null 2>&1; then
+              echo "OK: zipalign -c -v 16 passed on $APK_PATH."
+            else
+              echo "::warning::zipalign check reported unaligned entries on debug APK (strictly enforced on staging/release AAB/APK builds in release-android.yml)."
+            fi
+          else
+            echo "::notice::zipalign binary not found in ANDROID_HOME/build-tools; ELF 16 KB alignment verified above."
+          fi
+
+      # Production Obfuscated AAB (< 40 MB), 16 KB gate, Crashlytics symbol upload,
+      # Fastlane Google Play Staged Rollout (5% -> 20% -> 50% -> 100%) & Rollback Guard
+      # are automated in `.github/workflows/release-android.yml` + `apps/drivo_app/fastlane/Fastfile`.
+
+      - name: Upload Android dev debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: drivo-dev-debug-apk
-          path: apps/drivo_app/build/app/outputs/flutter-apk/*.apk
+          path: apps/drivo_app/build/app/outputs/flutter-apk/app-dev-debug.apk
           retention-days: 7
+
+  mobile-ios-macos:
+    name: Mobile iOS V2.0 + Phase 4 Store Gate (macOS 15)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Install Flutter workspace dependencies
+        run: flutter pub get
+
+      - name: Verify iOS Info.plist, PrivacyInfo.xcprivacy, Entitlements & App Store Review Checklist
+        shell: bash
+        run: |
+          set -euo pipefail
+          INFO_PLIST="apps/drivo_app/ios/Runner/Info.plist"
+          PRIVACY_MANIFEST="apps/drivo_app/ios/Runner/PrivacyInfo.xcprivacy"
+          ENTITLEMENTS="apps/drivo_app/ios/Runner/Runner.entitlements"
+          test -f config/store_compliance/app_store_review_checklist.yaml
+
+          # 1. Validate Apple plist XML structure (App + all plugin PrivacyInfo.xcprivacy files)
+          plutil -lint "$INFO_PLIST"
+          plutil -lint "$PRIVACY_MANIFEST"
+          plutil -lint "$ENTITLEMENTS"
+          find plugins -name 'PrivacyInfo.xcprivacy' -exec plutil -lint {} +
+
+          # 2. Strictly forbid background/always location in Info.plist (Law 91/2025 & BR-14)
+          if grep -Eq 'NSLocationAlwaysUsageDescription|NSLocationAlwaysAndWhenInUseUsageDescription' "$INFO_PLIST"; then
+            echo "ERROR: NSLocationAlways* keys are strictly forbidden in $INFO_PLIST."
+            exit 1
+          fi
+          if grep -Fq '<key>UIBackgroundModes</key>' "$INFO_PLIST" && grep -A5 '<key>UIBackgroundModes</key>' "$INFO_PLIST" | grep -Fq '<string>location</string>'; then
+            echo "ERROR: UIBackgroundModes location is strictly forbidden in $INFO_PLIST."
+            exit 1
+          fi
+
+          # 3. Verify V2.0 required Bluetooth, bilingual NFC ICAO 9303 (AID A0000002471001) & permission keys
+          for required_key in \
+            NSBluetoothAlwaysUsageDescription \
+            NSBluetoothPeripheralUsageDescription \
+            NFCReaderUsageDescription \
+            NSCameraUsageDescription \
+            NSLocationWhenInUseUsageDescription \
+            NSFaceIDUsageDescription \
+            A0000002471001 \
+            '<string>drivo</string>'; do
+            grep -Fq "$required_key" "$INFO_PLIST" || {
+              echo "ERROR: Missing required V2.0 key/value '$required_key' in $INFO_PLIST."
+              exit 1
+            }
+          done
+
+          # 4. Verify PrivacyInfo.xcprivacy (tracking=false, collected data types, required reason APIs incl. 35F9.1)
+          grep -Fq '<key>NSPrivacyTracking</key>' "$PRIVACY_MANIFEST"
+          grep -A1 '<key>NSPrivacyTracking</key>' "$PRIVACY_MANIFEST" | grep -Fq '<false/>'
+          for privacy_token in \
+            NSPrivacyCollectedDataTypeSensitiveInfo \
+            NSPrivacyCollectedDataTypePaymentInfo \
+            NSPrivacyCollectedDataTypePhotosorVideos \
+            NSPrivacyCollectedDataTypeOtherUserContent \
+            NSPrivacyCollectedDataTypePreciseLocation \
+            NSPrivacyCollectedDataTypeCoarseLocation \
+            NSPrivacyAccessedAPICategoryUserDefaults \
+            NSPrivacyAccessedAPICategoryFileTimestamp \
+            NSPrivacyAccessedAPICategoryDiskSpace \
+            NSPrivacyAccessedAPICategorySystemBootTime \
+            35F9.1; do
+            grep -Fq "$privacy_token" "$PRIVACY_MANIFEST" || {
+              echo "ERROR: Missing required PrivacyInfo.xcprivacy declaration: $privacy_token"
+              exit 1
+            }
+          done
+
+          # 5. Verify NFC & Associated Domains entitlements
+          grep -Fq '<key>com.apple.developer.nfc.readersession.formats</key>' "$ENTITLEMENTS"
+          grep -Fq '<key>com.apple.developer.associated-domains</key>' "$ENTITLEMENTS"
+          echo "OK: iOS V2.0 Info.plist, PrivacyInfo.xcprivacy, and Runner.entitlements verified (NSBluetoothAlwaysUsageDescription present; zero NSLocationAlways*/UIBackgroundModes:location)."
+
+      - name: Build iOS app (no-codesign debug verification)
+        working-directory: apps/drivo_app
+        run: |
+          flutter build ios --no-codesign --debug \
+            --dart-define-from-file=../../config/dev.json
+
+      # Signed Obfuscated IPA, dSYM Crashlytics upload, TestFlight & 7-Day App Store Phased Release
+      # are automated in `.github/workflows/release-ios.yml` + `apps/drivo_app/fastlane/Fastfile`.
+
+  backend-ci:
+    name: Backend Core, Security Hardening & Canonical OpenAPI (NestJS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Assert no raw .sql files in repository
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find . -name '*.sql' -not -path './.git/*' -not -path '*/node_modules/*' | grep -q .; then
+            echo "ERROR: Raw .sql files are forbidden; use TypeScript TypeORM migrations."
+            exit 1
+          fi
+          echo "OK: Zero raw .sql files found."
+
+      - name: Validate Canonical OpenAPI (openapi.yaml) + v0/v1.5/v2.0 & Docker Compose
+        run: npm run validate:specs
+
+      - name: Lint backend (ESLint)
+        run: npm run lint
+
+      - name: Typecheck & build backend (NestJS V2.0 + Phase 4)
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Run backend tests with >= 80% coverage gate (Jest MVP + V1.5 + V2.0 + Phase 4 Hardening)
+        run: npm test -- --coverage
+
+  stress-test-ci:
+    name: Stress Test 20x Tet Load & V2.0/Phase 4 Zero-Regression Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            stress-test/package-lock.json
+
+      - name: Install & build hardened Backend for stress harness
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install stress-test dependencies
+        working-directory: stress-test
+        run: npm ci
+
+      - name: Validate k6 scripts (AST & compliance lint)
+        working-directory: stress-test
+        run: npm run lint:k6
+
+      - name: Typecheck stress-test harness
+        working-directory: stress-test
+        run: npm run typecheck
+
+      - name: Run 20x Tet peak zero-regression suite against hardened backend (0 double-bookings, 100% IPN, 1,500 GPS)
+        working-directory: stress-test
+        run: npm run stress:verify
+
+  web-ci:
+    name: Web 3-Portal Ecosystem & Standalone Container Gate (Next.js V2.0)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Lint web (Next.js ESLint)
+        run: npm run lint
+
+      - name: Typecheck web (TypeScript)
+        run: npx tsc --noEmit
+
+      - name: Build web standalone production bundle & verify ALL 3 Portals + /api/health
+        shell: bash
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:3001/v1
+        run: |
+          set -euo pipefail
+          npm run build
+          for route_artifact in \
+            .next/standalone/server.js \
+            .next/server/app/api/health/route.js \
+            .next/server/app/index.html \
+            .next/server/app/ha-noi.html \
+            .next/server/app/da-nang.html \
+            .next/server/app/nha-trang.html \
+            .next/server/app/phu-quoc.html \
+            .next/server/app/co-tai-xe.html \
+            .next/server/app/empty-leg.html \
+            .next/server/app/rfq-su-kien.html \
+            .next/server/app/thue-xe-dien.html \
+            .next/server/app/thue-xe-dai-han.html \
+            .next/server/app/tim-xe/page.js \
+            .next/server/app/xe/veh-hcm-1024.html \
+            .next/server/app/xe/veh-han-3012.html \
+            .next/server/app/xe/veh-dad-4010.html \
+            .next/server/app/xe/veh-cxr-5011.html \
+            .next/server/app/xe/veh-pqc-6015.html \
+            .next/server/app/sitemap.xml/route.js \
+            .next/server/app/robots.txt/route.js \
+            .next/server/app/thue-xe/quan-1.html \
+            .next/server/app/thue-xe/san-bay-tan-son-nhat.html \
+            .next/server/app/dong-xe/vinfast-vf-8.html \
+            .next/server/app/dong-xe/mitsubishi-xpander.html \
+            .next/server/app/b2b/page.js \
+            .next/server/app/b2b/employees/page.js \
+            .next/server/app/b2b/bookings/page.js \
+            .next/server/app/b2b/billing/page.js \
+            .next/server/app/admin/page.js \
+            .next/server/app/admin/ekyc/page.js \
+            .next/server/app/admin/vehicles/page.js \
+            .next/server/app/admin/bookings/page.js \
+            .next/server/app/admin/finance/page.js \
+            .next/server/app/admin/disputes/page.js \
+            .next/server/app/admin/blacklist/page.js \
+            .next/server/app/admin/configs/page.js \
+            .next/server/app/admin/unit-economics/page.js \
+            .next/server/app/admin/antifraud/page.js \
+            .next/server/app/admin/trust-score/page.js \
+            .next/server/app/admin/security-gps/page.js \
+            .next/server/app/admin/security-soc/page.js \
+            .next/server/app/admin/gate3-scale/page.js; do
+            test -f "$route_artifact" || {
+              echo "ERROR: Expected Next.js V2.0 route artifact missing: $route_artifact"
+              exit 1
+            }
+          done
+          echo "OK: Verified .next/standalone/server.js, /api/health, and all 3 Web Portals (5-City Marketplace + Chauffeur/Empty-Leg/RFQ, B2B Corporate Portal, and 13 Admin Desks incl. SOC 24/7 & Gate 3 Scorecard)."

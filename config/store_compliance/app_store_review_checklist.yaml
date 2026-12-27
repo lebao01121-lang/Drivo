@@ -1,0 +1,145 @@
+# Apple App Store Review Readiness & iOS Privacy Compliance Checklist — Drivo Mobile App
+schema_version: "1.0"
+last_reviewed_utc: "2026-12-13T00:00:00Z"
+
+application:
+  bundle_id_prod: "vn.drivo.app"
+  bundle_id_staging: "vn.drivo.app.stg"
+  bundle_id_dev: "vn.drivo.app.dev"
+  display_name: "Drivo"
+  supported_languages:
+    - "vi"
+    - "en"
+  minimum_ios_version: "15.0"
+  dual_role_single_app: true
+  roles:
+    - "Renter"
+    - "Car Owner / Fleet Operator"
+
+app_review_guidelines_mapping:
+  guideline_2_1_app_completeness:
+    status: "READY"
+    summary: "Complete end-to-end Renter and Owner flows with graceful fallbacks for devices without NFC/BLE hardware."
+    review_notes_checklist:
+      - "Provide active Reviewer demo credentials (Renter + Owner dual-role test account) in App Store Connect Review Information."
+      - "Include Sandbox OTP verification code and instructions for testing VietQR/Hosted 3DS2 checkout without live bank transfers."
+      - "Document non-NFC eKYC fallback path and Tier-2 Digital Key 3-tier fallback (L1 BLE -> L2 Keypad OTP -> L3 Emergency Lockbox) for hardware-free review devices."
+      - "Verify zero placeholder screens, zero broken deep links, and full Vietnamese + English localization parity."
+
+  guideline_3_1_5_a_physical_goods_and_services:
+    status: "READY"
+    in_app_purchase_required: false
+    exemption_basis: "Physical car rental, licensed yellow-plate chauffeur charter, and vehicle handover services consumed strictly outside the app."
+    payment_architecture:
+      - "All payments settle through SBV-licensed Payment Intermediaries (TGTT: VietQR, Napas, domestic bank apps, Hosted 3DS2 card pre-authorization)."
+      - "Strict PCI DSS SAQ-A posture: zero raw credit card number or CVV input fields inside native screens."
+      - "Drivo never holds stored-value customer balances; Owner screens display Pending Earnings and Reconciliation Balance settled T+1 by licensed PSP."
+      - "Transparent All-in 2-layer pricing displayed upfront before booking confirmation."
+
+  guideline_4_8_login_services:
+    status: "READY"
+    sign_in_with_apple_supported: true
+    supported_auth_methods:
+      - "Sign in with Apple (POST /v1/auth/oauth, provider=APPLE)"
+      - "Google Sign-In (POST /v1/auth/oauth, provider=GOOGLE)"
+      - "Phone Number OTP (SMS / Zalo)"
+    privacy_relay_email_supported: true
+
+  guideline_5_1_1_data_collection_and_storage:
+    status: "READY"
+    in_app_account_deletion:
+      supported: true
+      endpoint: "DELETE /v1/users/me"
+      ui_location: "Profile & Settings -> Delete Account"
+      statutory_retention_notice: "Active trips/disputes must settle first; completed Vietnam tax and e-contract records are archived strictly as mandated by Law 91/2025 & Decree 117/2025 while personal profile data is anonymized."
+    granular_consent_management:
+      supported: true
+      endpoint: "GET/PUT /v1/users/me/consents"
+      audit_endpoint: "GET /v1/users/me/consents/audit"
+      independent_toggles:
+        - "BASIC"
+        - "BIOMETRIC"
+        - "LOCATION"
+        - "SCORING"
+        - "MARKETING"
+    sensitive_screen_protection:
+      plugin: "plugins/drivo_secure_screen"
+      ios_controls:
+        - "App Switcher privacy blur overlay on willResignActiveNotification"
+        - "Dynamic non-interactive diagonal watermark (masked user label + screen code + session tag + UTC timestamp)"
+        - "Real-time UIApplication.userDidTakeScreenshotNotification & UIScreen.capturedDidChangeNotification event stream"
+      protected_screens:
+        - "EkycScreen (CCCD/GPLX)"
+        - "PassportKycScreen (ICAO 9303 e-Passport)"
+        - "ElectronicContractScreen"
+        - "PaymentCheckoutScreen (VietQR)"
+        - "GuaranteeCheckoutScreen (Hosted 3DS2 Pre-auth)"
+        - "Tier1KeyboxScreen (RAM-only Key-box PIN)"
+        - "DigitalKeyTier2Screen (Tier-2 BLE Digital Key)"
+        - "OwnerEarningsTaxScreen & OwnerOnboardingVneidScreen"
+
+privacy_manifest_xcprivacy:
+  file_path: "apps/drivo_app/ios/Runner/PrivacyInfo.xcprivacy"
+  ns_privacy_tracking: false
+  ns_privacy_tracking_domains: []
+  required_reason_apis:
+    - category: "NSPrivacyAccessedAPICategoryUserDefaults"
+      reasons:
+        - code: "CA92.1"
+          justification: "Access app-scoped user preferences (locale, role selection, feature flags cache)."
+    - category: "NSPrivacyAccessedAPICategoryFileTimestamp"
+      reasons:
+        - code: "C617.1"
+          justification: "Inspect timestamps of local handover draft files inside app container for TempEvidenceCacheCleaner stale sweep."
+        - code: "0A2A.1"
+          justification: "Used by first-party storage libraries (Drift/SQLite & path_provider) inside app sandbox."
+    - category: "NSPrivacyAccessedAPICategoryDiskSpace"
+      reasons:
+        - code: "E174.1"
+          justification: "Verify sufficient disk space before capturing 16+ point handover photos and 30-60s AVFoundation watermarked walkaround video."
+        - code: "85F4.1"
+          justification: "Ensure safe local SQLite offline queue writes during basement offline check-in/check-out."
+    - category: "NSPrivacyAccessedAPICategorySystemBootTime"
+      reasons:
+        - code: "35F9.1"
+          justification: "Compute monotonic elapsed uptime for offline basement handover signing and cold-start performance telemetry."
+  collected_data_types_count: 13
+  all_tracking_flags_false: true
+
+info_plist_bilingual_permissions:
+  file_path: "apps/drivo_app/ios/Runner/Info.plist"
+  background_location_keys_absent: true
+  all_usage_descriptions_bilingual_vi_en: true
+  declared_keys:
+    - key: "NFCReaderUsageDescription"
+      bilingual: true
+      iso7816_aid: "A0000002471001"
+      purpose: "Vietnam chip CCCD and ICAO 9303 e-Passport NFC reading for eKYC."
+    - key: "NSBluetoothAlwaysUsageDescription"
+      bilingual: true
+      purpose: "Foreground-only Tier-2 Digital Key BLE vehicle unlock/lock without location tracking."
+    - key: "NSBluetoothPeripheralUsageDescription"
+      bilingual: true
+      purpose: "BLE connection to rental vehicle IoT box during active trip."
+    - key: "NSCameraUsageDescription"
+      bilingual: true
+      purpose: "eKYC document/Liveness capture and camera-only 16+ point handover evidence."
+    - key: "NSFaceIDUsageDescription"
+      bilingual: true
+      purpose: "Biometric re-authentication for payments, Tier-2 Digital Key, and payout reconciliation."
+    - key: "NSLocationWhenInUseUsageDescription"
+      bilingual: true
+      purpose: "Foreground-only car discovery and handover GPS watermarking."
+    - key: "NSPhotoLibraryAddUsageDescription"
+      bilingual: true
+      purpose: "Save VietQR payment codes or transaction receipts to Photos upon user request."
+
+transport_and_runtime_hardening:
+  spki_pinning_rest_and_websocket: true
+  emergency_remote_config_pin_rotation: true
+  freerasp_prod_hard_block: true
+  pii_redacted_analytics_and_crashlytics: true
+  release_console_logs_silenced: true
+  temp_evidence_secure_wipe: true
+  cold_start_budget_seconds: 2.5
+  frame_render_budget_ms: 16.0

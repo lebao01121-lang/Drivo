@@ -1,0 +1,269 @@
+# Drivo Mobile Release Automation Fastfile (Android Google Play + iOS TestFlight/App Store)
+# SECURITY POLICY:
+#   - ZERO hard-coded secrets, keystores, AuthKey*.p8 files, or service account JSON in repository.
+#   - All credentials are injected ephemerally via CI Secrets / environment variables.
+#   - Staged Rollout cadence: 5% -> 20% -> 50% -> 100% guarded by Crash-Free >= 99.5% SLO.
+
+default_platform(:android)
+
+MAX_AAB_BYTES = 40 * 1024 * 1024 # 40 MB Google Play release budget
+
+def require_env!(keys)
+  missing = keys.select { |k| ENV[k].nil? || ENV[k].strip.empty? }
+  UI.user_error!("Missing required CI environment variables: #{missing.join(', ')}") unless missing.empty?
+end
+
+def verify_aab_size!(aab_path)
+  UI.user_error!("AAB not found at path: #{aab_path}") unless File.exist?(aab_path)
+  size_bytes = File.size(aab_path)
+  size_mb = (size_bytes.to_f / (1024 * 1024)).round(2)
+  UI.message("Verified AAB size: #{size_mb} MB (#{size_bytes} bytes) — budget < 40.00 MB")
+  if size_bytes >= MAX_AAB_BYTES
+    UI.user_error!("AAB size #{size_mb} MB exceeds strict 40 MB commercial release budget!")
+  end
+end
+
+def enforce_crash_free_guard!(platform_name:, stage_pct:)
+  telemetry_file = ENV["TELEMETRY_FILE"]
+  telemetry_json = ENV["TELEMETRY_JSON"]
+  if (telemetry_file.nil? || telemetry_file.empty?) && (telemetry_json.nil? || telemetry_json.empty?)
+    if ENV["SKIP_ROLLBACK_GUARD_ON_EMPTY_TELEMETRY"] == "true"
+      UI.important("No telemetry file provided; skipping guard only because SKIP_ROLLBACK_GUARD_ON_EMPTY_TELEMETRY=true.")
+      return
+    end
+    UI.user_error!("TELEMETRY_FILE or TELEMETRY_JSON is required to verify Crash-Free >= 99.5% before promoting #{platform_name} stage #{stage_pct}%.")
+  end
+
+  guard_script = File.expand_path("../../../scripts/release_rollback_guard.mjs", __dir__)
+  cmd = ["node", guard_script, "--platform", platform_name.to_s, "--stage", stage_pct.to_s]
+  cmd += ["--input", telemetry_file] if telemetry_file && !telemetry_file.empty?
+
+  exit_ok = system(*cmd)
+  exit_code = $?.exitstatus
+  unless exit_ok
+    if exit_code == 2
+      UI.user_error!("ROLLBACK GUARD TRIGGERED (exit 2): Crash-Free Sessions < 99.5% at stage #{stage_pct}%. Halt rollout immediately!")
+    end
+    UI.user_error!("Rollback guard execution failed with exit code #{exit_code}.")
+  end
+end
+
+def load_asc_api_key
+  require_env!(%w[
+    APP_STORE_CONNECT_API_KEY_ID
+    APP_STORE_CONNECT_ISSUER_ID
+    APP_STORE_CONNECT_API_KEY_P8
+  ])
+
+  app_store_connect_api_key(
+    key_id: ENV.fetch("APP_STORE_CONNECT_API_KEY_ID"),
+    issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+    key_content: ENV.fetch("APP_STORE_CONNECT_API_KEY_P8"),
+    is_key_content_base64: true,
+    in_house: false
+  )
+end
+
+platform :android do
+  desc "Upload staging/prod AAB to Google Play Internal Testing track"
+  lane :deploy_internal do |options|
+    require_env!(%w[GOOGLE_PLAY_JSON_KEY_FILE])
+    aab_path = options[:aab] || ENV.fetch("ANDROID_AAB_PATH", "build/app/outputs/bundle/stagingRelease/app-staging-release.aab")
+    package_name = options[:package_name] || ENV.fetch("ANDROID_PACKAGE_NAME", "vn.drivo.app.stg")
+    mapping_path = options[:mapping] || ENV["ANDROID_PROGUARD_MAPPING_PATH"]
+
+    verify_aab_size!(aab_path)
+
+    upload_args = {
+      package_name: package_name,
+      json_key: ENV.fetch("GOOGLE_PLAY_JSON_KEY_FILE"),
+      track: "internal",
+      release_status: "completed",
+      aab: aab_path,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    }
+    upload_args[:mapping_paths] = [mapping_path] if mapping_path && File.exist?(mapping_path)
+
+    upload_to_play_store(**upload_args)
+  end
+
+  desc "Stage 1: Start Google Play Production staged rollout at 5%"
+  lane :rollout_5 do |options|
+    require_env!(%w[GOOGLE_PLAY_JSON_KEY_FILE])
+    aab_path = options[:aab] || ENV.fetch("ANDROID_AAB_PATH", "build/app/outputs/bundle/prodRelease/app-prod-release.aab")
+    package_name = options[:package_name] || ENV.fetch("ANDROID_PACKAGE_NAME", "vn.drivo.app")
+    mapping_path = options[:mapping] || ENV["ANDROID_PROGUARD_MAPPING_PATH"]
+
+    verify_aab_size!(aab_path)
+
+    upload_args = {
+      package_name: package_name,
+      json_key: ENV.fetch("GOOGLE_PLAY_JSON_KEY_FILE"),
+      track: "production",
+      release_status: "inProgress",
+      rollout: "0.05",
+      aab: aab_path,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    }
+    upload_args[:mapping_paths] = [mapping_path] if mapping_path && File.exist?(mapping_path)
+
+    upload_to_play_store(**upload_args)
+    UI.success("Drivo Android production rollout started at 5%.")
+  end
+
+  desc "Stage 2: Promote Google Play Production staged rollout from 5% -> 20% (requires Crash-Free >= 99.5%)"
+  lane :rollout_20 do |options|
+    require_env!(%w[GOOGLE_PLAY_JSON_KEY_FILE])
+    enforce_crash_free_guard!(platform_name: :android, stage_pct: 5)
+    package_name = options[:package_name] || ENV.fetch("ANDROID_PACKAGE_NAME", "vn.drivo.app")
+
+    upload_to_play_store(
+      package_name: package_name,
+      json_key: ENV.fetch("GOOGLE_PLAY_JSON_KEY_FILE"),
+      track: "production",
+      release_status: "inProgress",
+      rollout: "0.20",
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+    UI.success("Drivo Android production rollout promoted to 20%.")
+  end
+
+  desc "Stage 3: Promote Google Play Production staged rollout from 20% -> 50% (requires Crash-Free >= 99.5%)"
+  lane :rollout_50 do |options|
+    require_env!(%w[GOOGLE_PLAY_JSON_KEY_FILE])
+    enforce_crash_free_guard!(platform_name: :android, stage_pct: 20)
+    package_name = options[:package_name] || ENV.fetch("ANDROID_PACKAGE_NAME", "vn.drivo.app")
+
+    upload_to_play_store(
+      package_name: package_name,
+      json_key: ENV.fetch("GOOGLE_PLAY_JSON_KEY_FILE"),
+      track: "production",
+      release_status: "inProgress",
+      rollout: "0.50",
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+    UI.success("Drivo Android production rollout promoted to 50%.")
+  end
+
+  desc "Stage 4: Complete Google Play Production rollout from 50% -> 100% (requires Crash-Free >= 99.5%)"
+  lane :rollout_100 do |options|
+    require_env!(%w[GOOGLE_PLAY_JSON_KEY_FILE])
+    enforce_crash_free_guard!(platform_name: :android, stage_pct: 50)
+    package_name = options[:package_name] || ENV.fetch("ANDROID_PACKAGE_NAME", "vn.drivo.app")
+
+    upload_to_play_store(
+      package_name: package_name,
+      json_key: ENV.fetch("GOOGLE_PLAY_JSON_KEY_FILE"),
+      track: "production",
+      release_status: "completed",
+      rollout: "1.0",
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+    UI.success("Drivo Android production rollout completed at 100%.")
+  end
+
+  desc "Emergency Rollback Guard: Halt active Google Play Production staged rollout"
+  lane :halt_rollout do |options|
+    require_env!(%w[GOOGLE_PLAY_JSON_KEY_FILE])
+    package_name = options[:package_name] || ENV.fetch("ANDROID_PACKAGE_NAME", "vn.drivo.app")
+    reason = options[:reason] || ENV.fetch("HALT_REASON", "Automated rollback guard: Crash-Free Sessions < 99.5%")
+
+    UI.important("Halting Google Play production rollout for #{package_name} — Reason: #{reason}")
+    upload_to_play_store(
+      package_name: package_name,
+      json_key: ENV.fetch("GOOGLE_PLAY_JSON_KEY_FILE"),
+      track: "production",
+      release_status: "halted",
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+    UI.success("Production rollout halted on Google Play Console.")
+  end
+end
+
+platform :ios do
+  desc "Upload signed iOS IPA to TestFlight via App Store Connect API Key"
+  lane :beta_testflight do |options|
+    api_key = load_asc_api_key
+    ipa_path = options[:ipa] || ENV.fetch("IOS_IPA_PATH", "build/ios/ipa/drivo_app.ipa")
+    UI.user_error!("IPA not found at path: #{ipa_path}") unless File.exist?(ipa_path)
+
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa_path,
+      skip_waiting_for_build_processing: ENV.fetch("TESTFLIGHT_SKIP_WAITING", "true") == "true",
+      distribute_external: false,
+      notify_external_testers: false
+    )
+    UI.success("Drivo iOS build uploaded to TestFlight.")
+  end
+
+  desc "Submit iOS release to App Store with 7-day automatic Phased Release (1%->2%->5%->10%->20%->50%->100%)"
+  lane :release_phased_7d do |options|
+    api_key = load_asc_api_key
+    ipa_path = options[:ipa] || ENV.fetch("IOS_IPA_PATH", "build/ios/ipa/drivo_app.ipa")
+    UI.user_error!("IPA not found at path: #{ipa_path}") unless File.exist?(ipa_path)
+
+    enforce_crash_free_guard!(platform_name: :ios, stage_pct: 5) if ENV["TELEMETRY_FILE"] || ENV["TELEMETRY_JSON"]
+
+    upload_to_app_store(
+      api_key: api_key,
+      ipa: ipa_path,
+      phased_release: true,
+      automatic_release: false,
+      submit_for_review: ENV.fetch("APP_STORE_SUBMIT_FOR_REVIEW", "false") == "true",
+      force: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      precheck_include_in_app_purchases: false,
+      submission_information: {
+        add_id_info_uses_idfa: false,
+        export_compliance_uses_encryption: true,
+        export_compliance_is_exempt: true
+      }
+    )
+    UI.success("Drivo iOS release uploaded with 7-day App Store Phased Release enabled.")
+  end
+
+  desc "Emergency Rollback Guard: Pause active iOS 7-day Phased Release in App Store Connect"
+  lane :pause_phased_release do |options|
+    api_key = load_asc_api_key
+    bundle_id = options[:app_identifier] || ENV.fetch("IOS_BUNDLE_IDENTIFIER", "vn.drivo.drivoApp")
+    reason = options[:reason] || ENV.fetch("HALT_REASON", "Automated rollback guard: Crash-Free Sessions < 99.5%")
+
+    UI.important("Pausing App Store 7-day Phased Release for #{bundle_id} — Reason: #{reason}")
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+    app = Spaceship::ConnectAPI::App.find(bundle_id)
+    UI.user_error!("App not found in App Store Connect for bundle ID: #{bundle_id}") if app.nil?
+
+    live_version = app.get_live_app_store_version
+    phased_release = live_version&.fetch_app_store_version_phased_release
+    if phased_release.nil?
+      UI.important("No active phased release object found on live version; verify status in App Store Connect.")
+    else
+      phased_release.pause
+      UI.success("App Store Phased Release successfully PAUSED.")
+    end
+  end
+end

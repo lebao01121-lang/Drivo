@@ -1,0 +1,953 @@
+# Drivo Vietnam-Region Production Deployment Architecture (Kubernetes List Manifest — Single-Document YAML)
+# Legal & Regulatory Compliance:
+#   - Law 91/2025/QH15 (Personal Data Protection) & Decree 53/2022/ND-CP (Vietnam Data Residency)
+#   - All PII, Biometric eKYC, CCCD/GPLX/Passport, and GPS/Location data strictly pinned to
+#     Vietnam regions (Primary: vn-hcm-1, Geo-DR Standby: vn-han-1) — ZERO cross-border transfer.
+#   - WORM Evidence Storage Object Lock retention >= 365 days (12+ months) for 16+ pt handover,
+#     traffic fine (BR-08) dossiers, and Police Legal Packs.
+#   - Security: TLS 1.2+/1.3, non-root containers, readOnlyRootFilesystem, KMS Envelope Encryption,
+#     External Secrets Operator (ZERO secrets committed in YAML).
+apiVersion: v1
+kind: List
+metadata:
+  name: drivo-vietnam-production-stack
+  annotations:
+    drivo.vn/architecture-version: "2.0.0"
+    drivo.vn/primary-region: "vn-hcm-1"
+    drivo.vn/dr-region: "vn-han-1"
+    drivo.vn/data-residency-law: "Law-91-2025-QH15,Decree-53-2022-ND-CP"
+    drivo.vn/worm-retention-days: "365"
+    drivo.vn/remote-engine-cutoff-supported: "false"
+items:
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: drivo-prod-vn
+      labels:
+        app.kubernetes.io/part-of: drivo
+        drivo.vn/environment: production
+        drivo.vn/data-residency: vietnam-only
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
+
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: drivo-prod-config
+      namespace: drivo-prod-vn
+      labels:
+        app.kubernetes.io/part-of: drivo
+    data:
+      NODE_ENV: "production"
+      TZ: "Asia/Ho_Chi_Minh"
+      PORT: "3001"
+      API_PREFIX: "v1"
+      CORS_ORIGIN: "https://drivo.vn,https://www.drivo.vn"
+      DATA_RESIDENCY_REGION: "vn-hcm-1"
+      DATA_RESIDENCY_DR_REGION: "vn-han-1"
+      DATA_RESIDENCY_ENFORCE_VN_ONLY: "true"
+      DB_SYNCHRONIZE: "false"
+      USE_IN_MEMORY_STORE: "false"
+      POSTGRES_HOST: "drivo-postgres-rw.drivo-prod-vn.svc.cluster.local"
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "drivo_prod"
+      POSTGRES_SSL_MODE: "verify-full"
+      REDIS_SENTINEL_HOSTS: "drivo-redis-sentinel-0.drivo-redis-sentinel.drivo-prod-vn.svc.cluster.local:26379,drivo-redis-sentinel-1.drivo-redis-sentinel.drivo-prod-vn.svc.cluster.local:26379,drivo-redis-sentinel-2.drivo-redis-sentinel.drivo-prod-vn.svc.cluster.local:26379"
+      REDIS_SENTINEL_MASTER: "drivo-redis-master"
+      REDIS_TLS_ENABLED: "true"
+      S3_ENDPOINT: "https://drivo-minio-worm.drivo-prod-vn.svc.cluster.local:9000"
+      S3_REGION: "vn-hcm-1"
+      S3_WORM_BUCKET: "drivo-evidence-worm-prod"
+      S3_WORM_OBJECT_LOCK_MODE: "COMPLIANCE"
+      S3_WORM_RETENTION_DAYS: "365"
+      PRESIGNED_URL_MAX_TTL_SECONDS: "900"
+      KMS_REGION: "vn-hcm-1"
+      KMS_PROVIDER: "vn-cloud-kms"
+      KMS_KEY_ROTATION_DAYS: "90"
+      APP_CHECK_ENFORCE: "true"
+      ENABLE_SANDBOX_IPN: "false"
+      LOG_PII_REDACTION_STRICT: "true"
+      INVARIANT_VERIFIER_INTERVAL_SECONDS: "60"
+      NEXT_PUBLIC_API_BASE_URL: "https://api.drivo.vn/v1"
+      NEXT_PUBLIC_WS_URL: "wss://ws.drivo.vn/ws"
+
+  # ----------------------------------------------------------------------------
+  # 1. PostgreSQL 16 + PostGIS HA (Primary + Sync Standby, Vietnam Region Only)
+  # ----------------------------------------------------------------------------
+  - apiVersion: apps/v1
+    kind: StatefulSet
+    metadata:
+      name: drivo-postgres-ha
+      namespace: drivo-prod-vn
+      labels:
+        app: drivo-postgres
+        tier: database
+        drivo.vn/data-classification: pii-biometric-financial
+    spec:
+      serviceName: drivo-postgres-headless
+      replicas: 2
+      selector:
+        matchLabels:
+          app: drivo-postgres
+      template:
+        metadata:
+          labels:
+            app: drivo-postgres
+            tier: database
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: topology.kubernetes.io/region
+                        operator: In
+                        values:
+                          - vn-hcm-1
+                          - vn-han-1
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app: drivo-postgres
+                  topologyKey: topology.kubernetes.io/zone
+          containers:
+            - name: postgres
+              image: postgis/postgis:16-3.4
+              imagePullPolicy: IfNotPresent
+              ports:
+                - name: pg
+                  containerPort: 5432
+              args:
+                - "-c"
+                - "ssl=on"
+                - "-c"
+                - "ssl_min_protocol_version=TLSv1.2"
+                - "-c"
+                - "synchronous_commit=on"
+                - "-c"
+                - "wal_level=replica"
+                - "-c"
+                - "max_connections=300"
+                - "-c"
+                - "log_timezone=Asia/Ho_Chi_Minh"
+              env:
+                - name: TZ
+                  value: "Asia/Ho_Chi_Minh"
+                - name: POSTGRES_DB
+                  valueFrom:
+                    configMapKeyRef:
+                      name: drivo-prod-config
+                      key: POSTGRES_DB
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-postgres-credentials
+                      key: username
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-postgres-credentials
+                      key: password
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: "2000m"
+                  memory: "4Gi"
+                limits:
+                  cpu: "4000m"
+                  memory: "8Gi"
+              readinessProbe:
+                exec:
+                  command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+                initialDelaySeconds: 10
+                periodSeconds: 10
+              livenessProbe:
+                exec:
+                  command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+                initialDelaySeconds: 30
+                periodSeconds: 15
+              volumeMounts:
+                - name: pg-data
+                  mountPath: /var/lib/postgresql/data
+      volumeClaimTemplates:
+        - metadata:
+            name: pg-data
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            storageClassName: vn-kms-ssd-encrypted
+            resources:
+              requests:
+                storage: 500Gi
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: drivo-postgres-rw
+      namespace: drivo-prod-vn
+    spec:
+      type: ClusterIP
+      ports:
+        - name: pg
+          port: 5432
+          targetPort: 5432
+      selector:
+        app: drivo-postgres
+
+  # ----------------------------------------------------------------------------
+  # 2. Redis Sentinel HA (3-Node Quorum, Atomic Booking Locks & Rate Limiting)
+  # ----------------------------------------------------------------------------
+  - apiVersion: apps/v1
+    kind: StatefulSet
+    metadata:
+      name: drivo-redis-sentinel
+      namespace: drivo-prod-vn
+      labels:
+        app: drivo-redis
+        tier: cache-lock
+    spec:
+      serviceName: drivo-redis-sentinel
+      replicas: 3
+      selector:
+        matchLabels:
+          app: drivo-redis
+      template:
+        metadata:
+          labels:
+            app: drivo-redis
+            tier: cache-lock
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: topology.kubernetes.io/region
+                        operator: In
+                        values:
+                          - vn-hcm-1
+                          - vn-han-1
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app: drivo-redis
+                  topologyKey: topology.kubernetes.io/zone
+          containers:
+            - name: redis
+              image: redis:7-alpine
+              command:
+                - redis-server
+                - "--appendonly"
+                - "yes"
+                - "--appendfsync"
+                - "everysec"
+                - "--requirepass"
+                - "$(REDIS_AUTH_PASSWORD)"
+              env:
+                - name: REDIS_AUTH_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-redis-credentials
+                      key: password
+              ports:
+                - name: redis
+                  containerPort: 6379
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: "500m"
+                  memory: "1Gi"
+                limits:
+                  cpu: "2000m"
+                  memory: "4Gi"
+              readinessProbe:
+                exec:
+                  command: ["sh", "-c", "redis-cli -a \"$REDIS_AUTH_PASSWORD\" ping"]
+                initialDelaySeconds: 5
+                periodSeconds: 10
+              volumeMounts:
+                - name: redis-data
+                  mountPath: /data
+            - name: sentinel
+              image: redis:7-alpine
+              command:
+                - redis-sentinel
+                - "/etc/redis/sentinel.conf"
+              ports:
+                - name: sentinel
+                  containerPort: 26379
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "128Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "256Mi"
+      volumeClaimTemplates:
+        - metadata:
+            name: redis-data
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            storageClassName: vn-kms-ssd-encrypted
+            resources:
+              requests:
+                storage: 50Gi
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: drivo-redis-sentinel
+      namespace: drivo-prod-vn
+    spec:
+      clusterIP: None
+      ports:
+        - name: redis
+          port: 6379
+          targetPort: 6379
+        - name: sentinel
+          port: 26379
+          targetPort: 26379
+      selector:
+        app: drivo-redis
+
+  # ----------------------------------------------------------------------------
+  # 3. MinIO / S3 WORM Object Lock HA (>= 365 Days / 12+ Months Legal Evidence)
+  # ----------------------------------------------------------------------------
+  - apiVersion: apps/v1
+    kind: StatefulSet
+    metadata:
+      name: drivo-minio-worm
+      namespace: drivo-prod-vn
+      labels:
+        app: drivo-minio-worm
+        tier: worm-storage
+        drivo.vn/worm-retention: "365d-minimum"
+    spec:
+      serviceName: drivo-minio-worm
+      replicas: 4
+      selector:
+        matchLabels:
+          app: drivo-minio-worm
+      template:
+        metadata:
+          labels:
+            app: drivo-minio-worm
+            tier: worm-storage
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: topology.kubernetes.io/region
+                        operator: In
+                        values:
+                          - vn-hcm-1
+                          - vn-han-1
+          containers:
+            - name: minio
+              image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+              args:
+                - server
+                - "https://drivo-minio-worm-{0...3}.drivo-minio-worm.drivo-prod-vn.svc.cluster.local/data"
+                - "--console-address"
+                - ":9001"
+              env:
+                - name: MINIO_REGION_NAME
+                  value: "vn-hcm-1"
+                - name: MINIO_ROOT_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-minio-credentials
+                      key: root_user
+                - name: MINIO_ROOT_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-minio-credentials
+                      key: root_password
+                - name: MINIO_KMS_AUTO_ENCRYPTION
+                  value: "on"
+              ports:
+                - name: s3-api
+                  containerPort: 9000
+                - name: console
+                  containerPort: 9001
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: "1000m"
+                  memory: "2Gi"
+                limits:
+                  cpu: "2000m"
+                  memory: "4Gi"
+              readinessProbe:
+                httpGet:
+                  path: /minio/health/ready
+                  port: 9000
+                  scheme: HTTPS
+                initialDelaySeconds: 15
+                periodSeconds: 10
+              livenessProbe:
+                httpGet:
+                  path: /minio/health/live
+                  port: 9000
+                  scheme: HTTPS
+                initialDelaySeconds: 30
+                periodSeconds: 15
+              volumeMounts:
+                - name: worm-data
+                  mountPath: /data
+      volumeClaimTemplates:
+        - metadata:
+            name: worm-data
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            storageClassName: vn-kms-ssd-encrypted
+            resources:
+              requests:
+                storage: 2Ti
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: drivo-minio-worm
+      namespace: drivo-prod-vn
+    spec:
+      type: ClusterIP
+      ports:
+        - name: s3-api
+          port: 9000
+          targetPort: 9000
+      selector:
+        app: drivo-minio-worm
+
+  # ----------------------------------------------------------------------------
+  # 4. Drivo Backend Core Deployment (backend/Dockerfile, Non-Root, HPA 3..30)
+  # ----------------------------------------------------------------------------
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: drivo-backend
+      namespace: drivo-prod-vn
+      labels:
+        app: drivo-backend
+        tier: api
+        version: "2.0.0"
+    spec:
+      replicas: 3
+      revisionHistoryLimit: 5
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxUnavailable: 0
+          maxSurge: 1
+      selector:
+        matchLabels:
+          app: drivo-backend
+      template:
+        metadata:
+          labels:
+            app: drivo-backend
+            tier: api
+            version: "2.0.0"
+          annotations:
+            prometheus.io/scrape: "true"
+            prometheus.io/path: "/v1/metrics"
+            prometheus.io/port: "3001"
+        spec:
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: topology.kubernetes.io/region
+                        operator: In
+                        values:
+                          - vn-hcm-1
+                          - vn-han-1
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector:
+                      matchLabels:
+                        app: drivo-backend
+                    topologyKey: topology.kubernetes.io/zone
+          containers:
+            - name: drivo-backend
+              image: registry.drivo.vn/drivo/backend:2.0.0
+              imagePullPolicy: IfNotPresent
+              ports:
+                - name: http
+                  containerPort: 3001
+              envFrom:
+                - configMapRef:
+                    name: drivo-prod-config
+              env:
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-postgres-credentials
+                      key: username
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-postgres-credentials
+                      key: password
+                - name: REDIS_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-redis-credentials
+                      key: password
+                - name: JWT_SIGNING_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-backend-runtime-secrets
+                      key: jwt_signing_key
+                - name: PSP_WEBHOOK_HMAC_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-backend-runtime-secrets
+                      key: psp_webhook_hmac_key
+                - name: KMS_MASTER_KEY_ARN
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-backend-runtime-secrets
+                      key: kms_master_key_arn
+                - name: BLIND_INDEX_HMAC_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-backend-runtime-secrets
+                      key: blind_index_hmac_key
+                - name: FIREBASE_APP_CHECK_JWKS_URI
+                  valueFrom:
+                    secretKeyRef:
+                      name: drivo-backend-runtime-secrets
+                      key: firebase_app_check_jwks_uri
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: "500m"
+                  memory: "512Mi"
+                limits:
+                  cpu: "2000m"
+                  memory: "2Gi"
+              startupProbe:
+                httpGet:
+                  path: /v1/health/live
+                  port: 3001
+                failureThreshold: 12
+                periodSeconds: 5
+              livenessProbe:
+                httpGet:
+                  path: /v1/health/live
+                  port: 3001
+                initialDelaySeconds: 10
+                periodSeconds: 15
+                timeoutSeconds: 3
+              readinessProbe:
+                httpGet:
+                  path: /v1/health/ready
+                  port: 3001
+                initialDelaySeconds: 10
+                periodSeconds: 10
+                timeoutSeconds: 3
+              volumeMounts:
+                - name: tmp-dir
+                  mountPath: /tmp
+          volumes:
+            - name: tmp-dir
+              emptyDir:
+                sizeLimit: 256Mi
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: drivo-backend
+      namespace: drivo-prod-vn
+      labels:
+        app: drivo-backend
+    spec:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 3001
+          targetPort: 3001
+      selector:
+        app: drivo-backend
+
+  - apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      name: drivo-backend-hpa
+      namespace: drivo-prod-vn
+    spec:
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: drivo-backend
+      minReplicas: 3
+      maxReplicas: 30
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 30
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 300
+      metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: 65
+        - type: Resource
+          resource:
+            name: memory
+            target:
+              type: Utilization
+              averageUtilization: 75
+
+  - apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      name: drivo-backend-pdb
+      namespace: drivo-prod-vn
+    spec:
+      minAvailable: 2
+      selector:
+        matchLabels:
+          app: drivo-backend
+
+  # ----------------------------------------------------------------------------
+  # 5. Drivo 3-Portal Web Deployment (web/Dockerfile Standalone, Non-Root, HPA)
+  # ----------------------------------------------------------------------------
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: drivo-web
+      namespace: drivo-prod-vn
+      labels:
+        app: drivo-web
+        tier: web
+        version: "2.0.0"
+    spec:
+      replicas: 3
+      revisionHistoryLimit: 5
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxUnavailable: 0
+          maxSurge: 1
+      selector:
+        matchLabels:
+          app: drivo-web
+      template:
+        metadata:
+          labels:
+            app: drivo-web
+            tier: web
+            version: "2.0.0"
+        spec:
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: topology.kubernetes.io/region
+                        operator: In
+                        values:
+                          - vn-hcm-1
+                          - vn-han-1
+          containers:
+            - name: drivo-web
+              image: registry.drivo.vn/drivo/web:2.0.0
+              imagePullPolicy: IfNotPresent
+              ports:
+                - name: http
+                  containerPort: 3000
+              env:
+                - name: NODE_ENV
+                  value: "production"
+                - name: TZ
+                  value: "Asia/Ho_Chi_Minh"
+                - name: PORT
+                  value: "3000"
+                - name: HOSTNAME
+                  value: "0.0.0.0"
+                - name: NEXT_PUBLIC_API_BASE_URL
+                  valueFrom:
+                    configMapKeyRef:
+                      name: drivo-prod-config
+                      key: NEXT_PUBLIC_API_BASE_URL
+                - name: NEXT_PUBLIC_WS_URL
+                  valueFrom:
+                    configMapKeyRef:
+                      name: drivo-prod-config
+                      key: NEXT_PUBLIC_WS_URL
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: "300m"
+                  memory: "384Mi"
+                limits:
+                  cpu: "1500m"
+                  memory: "1Gi"
+              livenessProbe:
+                httpGet:
+                  path: /api/health
+                  port: 3000
+                initialDelaySeconds: 10
+                periodSeconds: 15
+                timeoutSeconds: 3
+              readinessProbe:
+                httpGet:
+                  path: /api/health
+                  port: 3000
+                initialDelaySeconds: 5
+                periodSeconds: 10
+                timeoutSeconds: 3
+              volumeMounts:
+                - name: next-cache
+                  mountPath: /app/.next/cache
+                - name: tmp-dir
+                  mountPath: /tmp
+          volumes:
+            - name: next-cache
+              emptyDir:
+                sizeLimit: 512Mi
+            - name: tmp-dir
+              emptyDir:
+                sizeLimit: 128Mi
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: drivo-web
+      namespace: drivo-prod-vn
+      labels:
+        app: drivo-web
+    spec:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 3000
+          targetPort: 3000
+      selector:
+        app: drivo-web
+
+  - apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      name: drivo-web-hpa
+      namespace: drivo-prod-vn
+    spec:
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: drivo-web
+      minReplicas: 3
+      maxReplicas: 20
+      metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: 70
+        - type: Resource
+          resource:
+            name: memory
+            target:
+              type: Utilization
+              averageUtilization: 75
+
+  - apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      name: drivo-web-pdb
+      namespace: drivo-prod-vn
+    spec:
+      minAvailable: 2
+      selector:
+        matchLabels:
+          app: drivo-web
+
+  # ----------------------------------------------------------------------------
+  # 6. TLS 1.2+/1.3 Edge Ingress with HSTS, WAF & WebSocket Upgrade
+  # ----------------------------------------------------------------------------
+  - apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: drivo-prod-ingress
+      namespace: drivo-prod-vn
+      annotations:
+        kubernetes.io/ingress.class: nginx
+        cert-manager.io/cluster-issuer: drivo-vn-acme-prod
+        nginx.ingress.kubernetes.io/ssl-redirect: "true"
+        nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+        nginx.ingress.kubernetes.io/ssl-protocols: "TLSv1.2 TLSv1.3"
+        nginx.ingress.kubernetes.io/ssl-ciphers: "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256"
+        nginx.ingress.kubernetes.io/hsts: "true"
+        nginx.ingress.kubernetes.io/hsts-max-age: "31536000"
+        nginx.ingress.kubernetes.io/hsts-include-subdomains: "true"
+        nginx.ingress.kubernetes.io/hsts-preload: "true"
+        nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+        nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+        nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+        nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+    spec:
+      tls:
+        - hosts:
+            - drivo.vn
+            - www.drivo.vn
+            - api.drivo.vn
+            - ws.drivo.vn
+          secretName: drivo-prod-tls-cert
+      rules:
+        - host: drivo.vn
+          http:
+            paths:
+              - path: /
+                pathType: Prefix
+                backend:
+                  service:
+                    name: drivo-web
+                    port:
+                      number: 3000
+        - host: www.drivo.vn
+          http:
+            paths:
+              - path: /
+                pathType: Prefix
+                backend:
+                  service:
+                    name: drivo-web
+                    port:
+                      number: 3000
+        - host: api.drivo.vn
+          http:
+            paths:
+              - path: /v1
+                pathType: Prefix
+                backend:
+                  service:
+                    name: drivo-backend
+                    port:
+                      number: 3001
+        - host: ws.drivo.vn
+          http:
+            paths:
+              - path: /ws
+                pathType: Prefix
+                backend:
+                  service:
+                    name: drivo-backend
+                    port:
+                      number: 3001
+
+  # ----------------------------------------------------------------------------
+  # 7. Zero-Trust NetworkPolicy (State Tier Isolated Strictly to Backend)
+  # ----------------------------------------------------------------------------
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: drivo-data-tier-isolation
+      namespace: drivo-prod-vn
+    spec:
+      podSelector:
+        matchExpressions:
+          - key: tier
+            operator: In
+            values:
+              - database
+              - cache-lock
+              - worm-storage
+      policyTypes:
+        - Ingress
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  app: drivo-backend
+            - podSelector:
+                matchLabels:
+                  tier: database
+            - podSelector:
+                matchLabels:
+                  tier: cache-lock
+            - podSelector:
+                matchLabels:
+                  tier: worm-storage
