@@ -1,0 +1,30 @@
+name: drivo_key_access
+description: Plugin native Pigeon cho Drivo V2.0 Tier-2 BLE IoT Digital Key (Android Keystore StrongBox/TEE, iOS Secure Enclave, Challenge-Response, Offline Handover Signing) và V1.5 Tier-1 Smart Key-box PIN.
+version: 0.3.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.24.0'
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.19.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  pigeon: '>=29.0.0 <31.0.0'
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: vn.drivo.plugins.keyaccess
+        pluginClass: DrivoKeyAccessPlugin
+      ios:
+        pluginClass: DrivoKeyAccessPlugin
