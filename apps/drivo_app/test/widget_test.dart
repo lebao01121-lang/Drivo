@@ -27,23 +27,29 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Khởi đầu ở chế độ Khách thuê (/r/explore)
-      expect(find.text('Drivo DEV · Khách thuê'), findsOneWidget);
-      expect(find.text('Thuê xe tự lái tại TP.HCM'), findsOneWidget);
-      expect(find.text('990.000đ'), findsOneWidget);
-      expect(find.text('Khám phá'), findsOneWidget);
+      // 1. Khởi đầu ở chế độ Khách thuê (/r/explore — RenterHomeScreen 5 tab)
+      expect(find.text('Chào Duy! 👋'), findsOneWidget);
+      expect(find.text('Bạn muốn đi đâu hôm nay?'), findsOneWidget);
+      expect(find.textContaining('650.000 đ'), findsOneWidget);
+      expect(find.text('Trang chủ'), findsOneWidget);
+      expect(find.text('Bản đồ'), findsOneWidget);
       expect(find.text('Chuyến đi'), findsOneWidget);
+      expect(find.text('Ưu đãi'), findsOneWidget);
+      expect(find.text('Cá nhân'), findsOneWidget);
 
       // Kiểm tra màu theme của Khách thuê
       final renterTheme = Theme.of(
-        tester.element(find.text('Thuê xe tự lái tại TP.HCM')),
+        tester.element(find.text('Bạn muốn đi đâu hôm nay?')),
       );
       expect(
         renterTheme.colorScheme.primary,
         equals(DrivoTheme.forRole(DrivoUiRole.renter).colorScheme.primary),
       );
 
-      // 2. Nhấn chuyển sang vai trò Chủ xe
+      // 2. Mở tab Cá nhân và nhấn chuyển sang vai trò Chủ xe
+      await tester.tap(find.text('Cá nhân'));
+      await tester.pumpAndSettle();
+      expect(find.text('Drivo DEV · Khách thuê'), findsOneWidget);
       await tester.tap(find.byKey(const Key('appbar_switch_to_owner')));
       await tester.pumpAndSettle();
 
@@ -73,8 +79,8 @@ void main() {
       await tester.tap(find.byKey(const Key('appbar_switch_to_renter')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Drivo DEV · Khách thuê'), findsOneWidget);
-      expect(find.text('Thuê xe tự lái tại TP.HCM'), findsOneWidget);
+      expect(find.text('Chào Duy! 👋'), findsOneWidget);
+      expect(find.text('Bạn muốn đi đâu hôm nay?'), findsOneWidget);
     },
   );
 }
