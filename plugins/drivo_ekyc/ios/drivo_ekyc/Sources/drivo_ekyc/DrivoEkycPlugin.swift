@@ -177,7 +177,11 @@ final class CoreNfcPassportSessionBridge: NSObject, NFCTagReaderSessionDelegate 
       return
     }
 
-    let readerSession = NFCTagReaderSession(pollingOption: [.iso14443], delegate: self)
+    let readerSession = NFCTagReaderSession(
+      pollingOption: [.iso14443],
+      delegate: self,
+      queue: nil
+    )
     readerSession?.alertMessage = "Hold your e-Passport near the top of iPhone / Đặt Hộ chiếu sát cạnh trên iPhone"
     session = readerSession
     readerSession?.begin()

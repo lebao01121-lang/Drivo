@@ -499,9 +499,17 @@ jobs:
 
       - name: Build iOS app (no-codesign debug verification)
         working-directory: apps/drivo_app
+        shell: bash
         run: |
-          flutter build ios --no-codesign --debug \
-            --dart-define-from-file=../../config/dev.json
+          set -o pipefail
+          LOG_FILE="${RUNNER_TEMP:-/tmp}/ios-build.log"
+          if ! flutter build ios --no-codesign --debug \
+            --dart-define-from-file=../../config/dev.json 2>&1 | tee "$LOG_FILE"; then
+            grep -E '(error:|fatal error:|\[!\]|Could not|Failed to)' "$LOG_FILE" | head -n 15 | while IFS= read -r line; do
+              echo "::error::iOS build: $line"
+            done
+            exit 1
+          fi
 
       # Signed Obfuscated IPA, dSYM Crashlytics upload, TestFlight & 7-Day App Store Phased Release
       # are automated in `.github/workflows/release-ios.yml` + `apps/drivo_app/fastlane/Fastfile`.
