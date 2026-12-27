@@ -1,0 +1,1281 @@
+import type { CityCode, SeoDistrict, SeoModel, SeoVehicleCard } from './types';
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, '') || 'http://localhost:3001/v1';
+
+export const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || 'https://drivo.vn';
+
+export function buildAppDeepLink(path: string): string {
+  const normalized = path.replace(/^\/+/, '');
+  return `drivo://${normalized}`;
+}
+
+export function buildUniversalLink(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${SITE_URL}${normalized}`;
+}
+
+export const FALLBACK_SEO_DISTRICTS: SeoDistrict[] = [
+  {
+    slug: 'quan-1',
+    cityCode: 'SGN',
+    name: 'Quận 1, TP.HCM',
+    shortName: 'Quận 1',
+    highlight: 'Trung tâm hành chính & thương mại — giao nhận nhanh quanh Bến Thành, Nguyễn Huệ',
+    seoDescription:
+      'Thuê xe ô tô tự lái theo ngày tại Quận 1 TP.HCM với giá All-in 2 lớp minh bạch, thanh toán qua TGTT, hợp đồng điện tử và biên bản bàn giao 16+ điểm.',
+    pickupHotspots: ['Chợ Bến Thành', 'Phố đi bộ Nguyễn Huệ', 'Công viên 23/9', 'Cầu Ba Son'],
+    availableCount: 38,
+    minDailyAllInVnd: 820000,
+  },
+  {
+    slug: 'quan-3',
+    cityCode: 'SGN',
+    name: 'Quận 3, TP.HCM',
+    shortName: 'Quận 3',
+    highlight: 'Thuận tiện trục Cách Mạng Tháng 8, Nam Kỳ Khởi Nghĩa đi sân bay & các tỉnh',
+    seoDescription:
+      'Đặt ô tô tự lái theo ngày tại Quận 3 TP.HCM — đa dạng Sedan và SUV số tự động, định danh eKYC NFC và bảo hiểm vật chất theo chuyến.',
+    pickupHotspots: ['Hồ Con Rùa', 'Ga Sài Gòn', 'Ngã tư Bảy Hiền', 'Võ Thị Sáu'],
+    availableCount: 29,
+    minDailyAllInVnd: 790000,
+  },
+  {
+    slug: 'quan-7',
+    cityCode: 'SGN',
+    name: 'Quận 7 — Phú Mỹ Hưng, TP.HCM',
+    shortName: 'Quận 7',
+    highlight: 'Tập trung xe gia đình 7 chỗ & SUV đời mới phục vụ lịch trình đi tỉnh cuối tuần',
+    seoDescription:
+      'Thuê ô tô tự lái theo ngày tại Quận 7 Phú Mỹ Hưng TP.HCM — nhiều mẫu Xpander, CX-5, Carnival đạt chuẩn Sức khỏe Lịch Instant Book.',
+    pickupHotspots: ['Crescent Mall', 'SC VivoCity', 'Nguyễn Văn Linh', 'Cầu Phú Mỹ'],
+    availableCount: 44,
+    minDailyAllInVnd: 850000,
+  },
+  {
+    slug: 'binh-thanh',
+    cityCode: 'SGN',
+    name: 'Quận Bình Thạnh, TP.HCM',
+    shortName: 'Bình Thạnh',
+    highlight: 'Cửa ngõ Đông Bắc kết nối Xa lộ Hà Nội, Vinhomes Central Park & Landmark 81',
+    seoDescription:
+      'Thuê xe tự lái Quận Bình Thạnh TP.HCM theo ngày — làm mờ vị trí P2P trước đặt cọc, thanh toán 2 nhịp trực tuyến qua TGTT.',
+    pickupHotspots: ['Landmark 81', 'Ngã tư Hàng Xanh', 'Bến xe Miền Đông cũ', 'Phan Xích Long'],
+    availableCount: 34,
+    minDailyAllInVnd: 780000,
+  },
+  {
+    slug: 'thu-duc',
+    cityCode: 'SGN',
+    name: 'TP. Thủ Đức (Thảo Điền / An Phú)',
+    shortName: 'TP. Thủ Đức',
+    highlight: 'Điểm xuất phát lý tưởng lên cao tốc Long Thành — Dầu Giây, đa dạng xe điện EV',
+    seoDescription:
+      'Thuê ô tô tự lái tại TP. Thủ Đức (Thảo Điền, An Phú, Thủ Thiêm) — có VinFast VF 8 EV đối soát pin ΔSoC ±3% minh bạch và xe 7 chỗ gia đình.',
+    pickupHotspots: ['Thảo Điền', 'Nút giao An Phú', 'Gigamall Phạm Văn Đồng', 'Khu Công Nghệ Cao'],
+    availableCount: 52,
+    minDailyAllInVnd: 810000,
+  },
+  {
+    slug: 'tan-binh',
+    cityCode: 'SGN',
+    name: 'Quận Tân Bình, TP.HCM',
+    shortName: 'Tân Bình',
+    highlight: 'Sát trục Cộng Hòa — Trường Chinh, nhiều bãi xe truyền thống số hóa lịch thực',
+    seoDescription:
+      'Thuê xe ô tô tự lái Quận Tân Bình TP.HCM — khóa lịch chống trùng đơn trên máy chủ, phụ phí có trần công bố trước khi đặt.',
+    pickupHotspots: ['Ngã tư Bảy Hiền', 'Cộng Hòa — Etown', 'Công viên Hoàng Văn Thụ', 'Phổ Quang'],
+    availableCount: 41,
+    minDailyAllInVnd: 760000,
+  },
+  {
+    slug: 'phu-nhuan',
+    cityCode: 'SGN',
+    name: 'Quận Phú Nhuận, TP.HCM',
+    shortName: 'Phú Nhuận',
+    highlight: 'Vị trí trung chuyển giữa trung tâm Quận 1 và Cảng hàng không Tân Sơn Nhất',
+    seoDescription:
+      'Thuê ô tô tự lái Quận Phú Nhuận TP.HCM theo ngày — minh bạch giá All-in 2 lớp, bàn giao 16+ điểm lưu WORM chống tranh chấp.',
+    pickupHotspots: ['Phan Xích Long', 'Công viên Gia Định', 'Nguyễn Văn Trỗi', 'Hoàng Minh Giám'],
+    availableCount: 25,
+    minDailyAllInVnd: 790000,
+  },
+  {
+    slug: 'go-vap',
+    cityCode: 'SGN',
+    name: 'Quận Gò Vấp, TP.HCM',
+    shortName: 'Gò Vấp',
+    highlight: 'Nguồn xe sedan & MPV tiết kiệm, thuận tiện hướng Quốc lộ 1A & Bình Dương',
+    seoDescription:
+      'Thuê xe ô tô tự lái Quận Gò Vấp TP.HCM — giá hiển thị đã gồm phí sàn và bảo hiểm cơ bản, kiểm duyệt giấy tờ đăng kiểm & TNDS tự động.',
+    pickupHotspots: ['CityLand Park Hills', 'Ngã 6 Gò Vấp', 'Emart Phan Văn Trị', 'Quang Trung'],
+    availableCount: 31,
+    minDailyAllInVnd: 750000,
+  },
+  {
+    slug: 'san-bay-tan-son-nhat',
+    cityCode: 'SGN',
+    name: 'Sân bay Quốc tế Tân Sơn Nhất (SGN)',
+    shortName: 'Sân bay TSN',
+    highlight: 'Điểm nhận xe ngay cửa ngõ hàng không — giữ lịch cứng bằng ràng buộc DB',
+    seoDescription:
+      'Thuê xe ô tô tự lái nhận tại Sân bay Tân Sơn Nhất TP.HCM — Instant Book đạt chuẩn Sức khỏe Lịch, hợp đồng điện tử ký sẵn trước giờ hạ cánh.',
+    pickupHotspots: ['Ga Quốc nội T1', 'Ga Quốc tế T2', 'Trục Trường Sơn', 'Bãi xe khu vực Hồng Hà'],
+    availableCount: 47,
+    minDailyAllInVnd: 840000,
+  },
+];
+
+export const HANOI_HOTSPOTS: SeoDistrict[] = [
+  {
+    slug: 'hoan-kiem',
+    cityCode: 'HAN',
+    name: 'Quận Hoàn Kiếm — Trung tâm Hà Nội',
+    shortName: 'Hoàn Kiếm',
+    highlight: 'Điểm nhận xe trung tâm phố cổ & khu hành chính, hỗ trợ giao nhận tận nơi',
+    seoDescription: 'Thuê ô tô tự lái tại Quận Hoàn Kiếm Hà Nội với giá All-in 2 lớp minh bạch.',
+    pickupHotspots: ['Hồ Hoàn Kiếm', 'Nhà Hát Lớn', 'Tràng Tiền', 'Ga Hà Nội'],
+    availableCount: 28,
+    minDailyAllInVnd: 840000,
+  },
+  {
+    slug: 'cau-giay',
+    cityCode: 'HAN',
+    name: 'Quận Cầu Giấy — Mỹ Đình, Hà Nội',
+    shortName: 'Cầu Giấy',
+    highlight: 'Tập trung bãi xe truyền thống số hóa, hỗ trợ gói 12h có nhân viên & thuê tháng',
+    seoDescription: 'Thuê xe tự lái tại Quận Cầu Giấy & Mỹ Đình Hà Nội — Instant Book minh bạch.',
+    pickupHotspots: ['Công viên Cầu Giấy', 'Keangnam Landmark 72', 'SVĐ Mỹ Đình', 'Trần Duy Hưng'],
+    availableCount: 46,
+    minDailyAllInVnd: 780000,
+  },
+  {
+    slug: 'tay-ho',
+    cityCode: 'HAN',
+    name: 'Quận Tây Hồ — Võ Chí Công, Hà Nội',
+    shortName: 'Tây Hồ',
+    highlight: 'Trục thẳng lên cầu Nhật Tân — Sân bay Nội Bài, nhiều xe SUV & xe điện EV',
+    seoDescription: 'Thuê ô tô tự lái Quận Tây Hồ Hà Nội — xe điện EV đối soát ΔSoC ±3% rõ ràng.',
+    pickupHotspots: ['Lotte Mall Tây Hồ', 'Đường Thanh Niên', 'Cầu Nhật Tân', 'Ciputra'],
+    availableCount: 33,
+    minDailyAllInVnd: 890000,
+  },
+  {
+    slug: 'san-bay-noi-bai',
+    cityCode: 'HAN',
+    name: 'Sân bay Quốc tế Nội Bài (HAN)',
+    shortName: 'Sân bay Nội Bài',
+    highlight: 'Nhận xe trực tiếp khu vực Nhà ga T1/T2 — khóa lịch cứng & bảo hiểm chuyến đầy đủ',
+    seoDescription: 'Thuê ô tô tự lái nhận tại Sân bay Nội Bài Hà Nội — thanh toán TGTT an toàn.',
+    pickupHotspots: ['Nhà ga Quốc nội T1', 'Nhà ga Quốc tế T2', 'Đường Võ Nguyên Giáp'],
+    availableCount: 39,
+    minDailyAllInVnd: 860000,
+  },
+];
+
+export const DANANG_HOTSPOTS: SeoDistrict[] = [
+  {
+    slug: 'hai-chau-dad',
+    cityCode: 'DAD',
+    name: 'Quận Hải Châu — Trung tâm Đà Nẵng',
+    shortName: 'Hải Châu',
+    highlight: 'Giao nhận nhanh trục Bạch Đằng — Cầu Rồng, thuận tiện công tác & đi Hội An',
+    seoDescription: 'Thuê ô tô tự lái Quận Hải Châu Đà Nẵng với giá All-in 2 lớp minh bạch.',
+    pickupHotspots: ['Cầu Rồng', 'Bạch Đằng', 'Chợ Hàn', 'Ga Đà Nẵng'],
+    availableCount: 31,
+    minDailyAllInVnd: 810000,
+  },
+  {
+    slug: 'son-tra-my-khe',
+    cityCode: 'DAD',
+    name: 'Sơn Trà — Biển Mỹ Khê, Đà Nẵng',
+    shortName: 'Sơn Trà / Mỹ Khê',
+    highlight: 'Đa dạng SUV 7 chỗ & xe điện EV cho gia đình du lịch Bà Nà, Hội An, Huế',
+    seoDescription: 'Thuê xe tự lái khu vực Mỹ Khê, Sơn Trà Đà Nẵng — hỗ trợ Passport ICAO 9303.',
+    pickupHotspots: ['Biển Mỹ Khê', 'Đường Võ Nguyên Giáp', 'Bán đảo Sơn Trà', 'Cầu Sông Hàn'],
+    availableCount: 27,
+    minDailyAllInVnd: 850000,
+  },
+  {
+    slug: 'san-bay-da-nang',
+    cityCode: 'DAD',
+    name: 'Sân bay Quốc tế Đà Nẵng (DAD)',
+    shortName: 'Sân bay DAD',
+    highlight: 'Nhận xe chỉ 5 phút từ Nhà ga T1/T2 — hỗ trợ Chìa khóa số Tier-2 Keyless 24/7',
+    seoDescription: 'Thuê ô tô tự lái tại Sân bay Đà Nẵng (DAD) — Instant Book & bảo hiểm chuyến.',
+    pickupHotspots: ['Nhà ga Quốc nội T1', 'Nhà ga Quốc tế T2', 'Đường Duy Tân'],
+    availableCount: 42,
+    minDailyAllInVnd: 830000,
+  },
+];
+
+export const NHATRANG_HOTSPOTS: SeoDistrict[] = [
+  {
+    slug: 'loc-tho-tran-phu',
+    cityCode: 'CXR',
+    name: 'Lộc Thọ — Đường Trần Phú, Nha Trang',
+    shortName: 'Trần Phú',
+    highlight: 'Trung tâm du lịch biển Nha Trang — giao xe tận khách sạn & resort ven biển',
+    seoDescription: 'Thuê ô tô tự lái khu vực Trần Phú Nha Trang — giá All-in minh bạch.',
+    pickupHotspots: ['Quảng trường 2/4', 'Tháp Trầm Hương', 'Vincom Trần Phú', 'Bến tàu Du lịch'],
+    availableCount: 24,
+    minDailyAllInVnd: 820000,
+  },
+  {
+    slug: 'san-bay-cam-ranh',
+    cityCode: 'CXR',
+    name: 'Sân bay Quốc tế Cam Ranh (CXR) — Bãi Dài',
+    shortName: 'Sân bay Cam Ranh',
+    highlight: 'Điểm đón trọng tâm cho tuyến Bãi Dài, Nha Trang & liên tỉnh Đà Lạt',
+    seoDescription: 'Thuê xe tự lái nhận tại Sân bay Cam Ranh (CXR) — hỗ trợ Empty-Leg & Có tài xế.',
+    pickupHotspots: ['Nhà ga Quốc nội T1 CXR', 'Nhà ga Quốc tế T2 CXR', 'Khu resort Bãi Dài'],
+    availableCount: 35,
+    minDailyAllInVnd: 840000,
+  },
+  {
+    slug: 'vinh-hai-hon-chong',
+    cityCode: 'CXR',
+    name: 'Vĩnh Hải — Phạm Văn Đồng, Nha Trang',
+    shortName: 'Phạm Văn Đồng',
+    highlight: 'Cửa ngõ phía Bắc đi Điệp Sơn, Dốc Lết, Phú Yên với đội xe 7 chỗ có Dual-GPS',
+    seoDescription: 'Thuê xe 7 chỗ tự lái phía Bắc Nha Trang — cứu hộ 24/7 Khánh Hòa.',
+    pickupHotspots: ['Hòn Chồng', 'Đường Phạm Văn Đồng', 'Bến du thuyền Ana Marina'],
+    availableCount: 19,
+    minDailyAllInVnd: 790000,
+  },
+];
+
+export const PHUQUOC_HOTSPOTS: SeoDistrict[] = [
+  {
+    slug: 'duong-dong-pqc',
+    cityCode: 'PQC',
+    name: 'Phường Dương Đông — Trung tâm Phú Quốc',
+    shortName: 'Dương Đông',
+    highlight: 'Khu trung tâm Đảo Ngọc — đa dạng xe điện EV & MPV 7 chỗ khám phá Bắc – Nam đảo',
+    seoDescription: 'Thuê ô tô tự lái Dương Đông Phú Quốc — minh bạch giá All-in & bảo hiểm chuyến.',
+    pickupHotspots: ['Chợ đêm Phú Quốc', 'Đường Trần Hưng Đạo', 'Dinh Cậu', 'Cảng Dương Đông'],
+    availableCount: 29,
+    minDailyAllInVnd: 860000,
+  },
+  {
+    slug: 'san-bay-phu-quoc',
+    cityCode: 'PQC',
+    name: 'Sân bay Quốc tế Phú Quốc (PQC)',
+    shortName: 'Sân bay PQC',
+    highlight: 'Nhận xe ngay cổng sân bay PQC — hỗ trợ định danh ICAO 9303 Passport cho khách quốc tế',
+    seoDescription: 'Thuê ô tô tự lái nhận tại Sân bay Phú Quốc (PQC) — khóa lịch cứng & Tier-2 Keyless.',
+    pickupHotspots: ['Nhà ga Sân bay PQC', 'Khu Bãi Trường', 'Trục đường DT46'],
+    availableCount: 34,
+    minDailyAllInVnd: 890000,
+  },
+  {
+    slug: 'an-thoi-nam-dao',
+    cityCode: 'PQC',
+    name: 'An Thới — Thị trấn Hoàng Hôn (Nam Đảo)',
+    shortName: 'An Thới / Nam Đảo',
+    highlight: 'Tiện di chuyển Bãi Kem, Cáp treo Hòn Thơm & quần thể nghỉ dưỡng Nam Đảo',
+    seoDescription: 'Thuê xe tự lái khu vực An Thới Phú Quốc — xe sạch, bàn giao 16+ điểm WORM.',
+    pickupHotspots: ['Thị trấn Hoàng Hôn', 'Ga Cáp treo An Thới', 'Bãi Kem', 'Bãi Sao'],
+    availableCount: 21,
+    minDailyAllInVnd: 880000,
+  },
+];
+
+export interface CityHubMeta {
+  code: CityCode;
+  slug: string;
+  nameVi: string;
+  nameEn: string;
+  airportCode: string;
+  taglineVi: string;
+  taglineEn: string;
+  rescuePartner: string;
+  rescueHotline: string;
+  startingAllInVnd: number;
+  vehicleCount: number;
+}
+
+export const FIVE_CITY_HUBS: CityHubMeta[] = [
+  {
+    code: 'SGN',
+    slug: '/tim-xe?city=SGN',
+    nameVi: 'TP. Hồ Chí Minh',
+    nameEn: 'Ho Chi Minh City',
+    airportCode: 'SGN',
+    taglineVi: 'Trung tâm tài chính & 9 quận/sân bay TSN · Tier-2 Keyless 4h–8h',
+    taglineEn: 'Commercial hub across 9 districts & TSN Airport · Tier-2 Keyless 4h–8h',
+    rescuePartner: 'Cứu hộ 116 Sài Gòn 24/7',
+    rescueHotline: '1900-636-116',
+    startingAllInVnd: 750000,
+    vehicleCount: 315,
+  },
+  {
+    code: 'HAN',
+    slug: '/ha-noi',
+    nameVi: 'Hà Nội',
+    nameEn: 'Hanoi',
+    airportCode: 'HAN',
+    taglineVi: 'Hoàn Kiếm, Cầu Giấy, Tây Hồ & Sân bay Nội Bài · B2B & Xe điện EV',
+    taglineEn: 'Hoan Kiem, Cau Giay, Tay Ho & Noi Bai Airport · B2B & EV Fleet',
+    rescuePartner: 'Cứu hộ Thủ Đô 24/7',
+    rescueHotline: '1900-636-118',
+    startingAllInVnd: 780000,
+    vehicleCount: 146,
+  },
+  {
+    code: 'DAD',
+    slug: '/da-nang',
+    nameVi: 'Đà Nẵng',
+    nameEn: 'Da Nang',
+    airportCode: 'DAD',
+    taglineVi: 'Sân bay DAD, Hải Châu, Mỹ Khê — Cửa ngõ Hội An & Huế · Song ngữ VI/EN',
+    taglineEn: 'DAD Airport, Hai Chau & My Khe — Gateway to Hoi An & Hue · VI/EN',
+    rescuePartner: 'Cứu hộ Miền Trung 24/7 (Đà Nẵng — Hội An)',
+    rescueHotline: '1900-636-143',
+    startingAllInVnd: 810000,
+    vehicleCount: 100,
+  },
+  {
+    code: 'CXR',
+    slug: '/nha-trang',
+    nameVi: 'Nha Trang',
+    nameEn: 'Nha Trang',
+    airportCode: 'CXR',
+    taglineVi: 'Sân bay Cam Ranh (CXR), Bãi Dài, Trần Phú & tuyến Đà Lạt · Empty-Leg',
+    taglineEn: 'Cam Ranh Airport (CXR), Bai Dai, Tran Phu & Da Lat corridor · Empty-Leg',
+    rescuePartner: 'Cứu hộ Khánh Hòa 24/7 (Cam Ranh — Nha Trang)',
+    rescueHotline: '1900-636-179',
+    startingAllInVnd: 790000,
+    vehicleCount: 78,
+  },
+  {
+    code: 'PQC',
+    slug: '/phu-quoc',
+    nameVi: 'Phú Quốc',
+    nameEn: 'Phu Quoc',
+    airportCode: 'PQC',
+    taglineVi: 'Sân bay PQC, Dương Đông, An Thới — Đội xe EV & Khách quốc tế ICAO 9303',
+    taglineEn: 'PQC Airport, Duong Dong & An Thoi — EV Fleet & International ICAO 9303',
+    rescuePartner: 'Cứu hộ Đảo Ngọc Phú Quốc 24/7',
+    rescueHotline: '1900-636-168',
+    startingAllInVnd: 860000,
+    vehicleCount: 84,
+  },
+];
+
+export const FALLBACK_SEO_MODELS: SeoModel[] = [
+  {
+    slug: 'vinfast-vf-8',
+    name: 'VinFast VF 8',
+    brand: 'VinFast',
+    segment: 'SUV điện 5 chỗ (EV)',
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'EV',
+    batteryCapacityKwh: 87.7,
+    licenseRequirementNote: 'Yêu cầu GPLX hạng B (hoặc B1/B2 cũ còn hạn), phù hợp bằng hạn chế số tự động.',
+    minDailyAllInVnd: 1362000,
+    typicalDailyBaseVnd: 1200000,
+    seoDescription:
+      'Thuê xe điện VinFast VF 8 tự lái theo ngày tại TP.HCM & Hà Nội — đối soát pin ΔSoC ±3% bằng ảnh táp-lô lưu WORM, giá All-in 2 lớp minh bạch.',
+    highlights: [
+      'Dung lượng pin tiêu chuẩn 87,7 kWh, tầm hoạt động ~420 km/lần sạc, cổng CCS2 AC/DC',
+      'Đối soát %SoC minh bạch qua ảnh táp-lô Check-in/Check-out (dung sai ±3% theo BR-13)',
+      'Đơn giá kWh cấu hình động trên server, công bố rõ trước khi thanh toán',
+    ],
+  },
+  {
+    slug: 'toyota-veloz',
+    name: 'Toyota Veloz Cross',
+    brand: 'Toyota',
+    segment: 'MPV 7 chỗ gia đình',
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    licenseRequirementNote: 'Phù hợp GPLX hạng B mới (AT/MT) hoặc B1 số tự động / B2 cũ còn hạn.',
+    minDailyAllInVnd: 1018000,
+    typicalDailyBaseVnd: 880000,
+    seoDescription:
+      'Thuê xe Toyota Veloz Cross 7 chỗ tự lái tại TP.HCM & Hà Nội — khoang rộng tiết kiệm nhiên liệu, bảo hiểm chuyến đầy đủ và bàn giao 16+ điểm.',
+    highlights: [
+      '7 chỗ linh hoạt gập ghế chế độ sofa cho gia đình đi Vũng Tàu, Đà Lạt, Hạ Long',
+      'Hộp số CVT mượt mà, trang bị gói an toàn Toyota Safety Sense',
+      'Nhiều xe từ bãi xe truyền thống đạt chuẩn Calendar Health bật Instant Book',
+    ],
+  },
+  {
+    slug: 'mitsubishi-xpander',
+    name: 'Mitsubishi Xpander / Xpander Cross',
+    brand: 'Mitsubishi',
+    segment: 'MPV 7 chỗ gầm cao',
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    licenseRequirementNote: 'Phù hợp GPLX hạng B mới hoặc B1/B2 cũ còn hạn (hộp số tự động AT).',
+    minDailyAllInVnd: 1044000,
+    typicalDailyBaseVnd: 900000,
+    seoDescription:
+      'Thuê xe Mitsubishi Xpander tự lái theo ngày tại TP.HCM & Hà Nội — dòng xe 7 chỗ phổ biến, giá hiển thị đã gồm phí sàn & bảo hiểm cơ bản.',
+    highlights: [
+      'Khoảng sáng gầm cao 225 mm, phù hợp cả đường đô thị lẫn đèo dốc đi tỉnh',
+      'Mức tiêu hao nhiên liệu tối ưu, phụ phí vượt km có trần rõ ràng',
+      'Hợp đồng điện tử và bảo hiểm vật chất theo chuyến cấp đồng bộ',
+    ],
+  },
+  {
+    slug: 'mazda-cx-5',
+    name: 'Mazda CX-5',
+    brand: 'Mazda',
+    segment: 'CUV 5 chỗ cao cấp',
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    licenseRequirementNote: 'Yêu cầu GPLX hạng B (hoặc B1/B2 cũ) còn hạn vượt ngày trả xe dự kiến.',
+    minDailyAllInVnd: 1256000,
+    typicalDailyBaseVnd: 1100000,
+    seoDescription:
+      'Thuê xe Mazda CX-5 tự lái theo ngày tại TP.HCM & Hà Nội — thiết kế sang trọng cho công tác & gia đình, minh bạch giá All-in 2 lớp.',
+    highlights: [
+      'Nội thất da cao cấp, cách âm tốt cho chuyến công tác và nghỉ dưỡng cuối tuần',
+      'Camera 360 và cảm biến hỗ trợ đỗ xe an toàn trong đô thị',
+      'Đối chiếu Sổ hư hại lũy kế 16+ điểm công bằng cho cả khách và chủ xe',
+    ],
+  },
+  {
+    slug: 'hyundai-accent',
+    name: 'Hyundai Accent',
+    brand: 'Hyundai',
+    segment: 'Sedan 5 chỗ đô thị',
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    licenseRequirementNote: 'Kiểm tra tự động BR-01 cho phiên bản AT và MT; chặn nhầm bằng AT khi đặt xe MT.',
+    minDailyAllInVnd: 832000,
+    typicalDailyBaseVnd: 700000,
+    seoDescription:
+      'Thuê xe Hyundai Accent tự lái theo ngày tại TP.HCM & Hà Nội — sedan tiết kiệm nhiên liệu, thủ tục eKYC NFC nhanh gọn, cọc bảo đảm qua TGTT.',
+    highlights: [
+      'Kích thước nhỏ gọn dễ di chuyển trong nội đô TP.HCM và Hà Nội',
+      'Chi phí nhiên liệu thấp, phù hợp chuyến đi 2–4 ngày cuối tuần',
+      'Thanh toán trực tuyến 2 nhịp (30% đặt cọc + 70% trước nhận xe 24 giờ)',
+    ],
+  },
+  {
+    slug: 'kia-carnival',
+    name: 'Kia Carnival',
+    brand: 'Kia',
+    segment: 'MPV cỡ lớn 7–8 chỗ',
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'DIESEL',
+    batteryCapacityKwh: null,
+    licenseRequirementNote: 'Phân khúc xe cao cấp kiểm tra độ tuổi & thâm niên GPLX theo BR-01 từ system_configs.',
+    minDailyAllInVnd: 2210000,
+    typicalDailyBaseVnd: 2000000,
+    seoDescription:
+      'Thuê xe Kia Carnival tự lái theo ngày tại TP.HCM & Hà Nội — khoang thương gia rộng rãi cho đại gia đình, bảo hiểm chuyến và hợp đồng điện tử.',
+    highlights: [
+      'Cửa trượt điện thông minh, hàng ghế thương gia êm ái cho hành trình xa',
+      'Động cơ dầu 2.2D tiết kiệm cho đường trường',
+      'Hỗ trợ bổ sung 1–2 Người lái phụ đã xác thực eKYC NFC & GPLX hợp lệ',
+    ],
+  },
+];
+
+export const FALLBACK_SEO_VEHICLES: SeoVehicleCard[] = [
+  {
+    vehicleId: 'veh-hcm-1024',
+    title: 'Mitsubishi Xpander Cross 1.5 AT (2024)',
+    cityCode: 'SGN',
+    modelSlug: 'mitsubishi-xpander',
+    districtSlug: 'quan-7',
+    districtLabel: 'Quận 7 — Phú Mỹ Hưng, TP.HCM',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 900000,
+    dailyAllInVnd: 1044000,
+    standardDays: 2,
+    standardTripTotalVnd: 2088000,
+    hourly4hAllInVnd: 460000,
+    package12hAllInVnd: 720000,
+    monthlyAllInVnd: 22500000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 3000000,
+    preAuthHoldMaxVnd: 8000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 94,
+    isStaffedFleet: true,
+    hasTier2Keyless: true,
+    hasActiveGps: true,
+    hasDualGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 10.7294,
+    displayLng: 106.7211,
+    deliveryAvailable: true,
+    isB2bVatReady: true,
+    b2bSupplierType: 'LEGAL_ENTITY_FLEET',
+  },
+  {
+    vehicleId: 'veh-hcm-1098',
+    title: 'VinFast VF 8 Eco EV (2025)',
+    cityCode: 'SGN',
+    modelSlug: 'vinfast-vf-8',
+    districtSlug: 'thu-duc',
+    districtLabel: 'TP. Thủ Đức — Thảo Điền, TP.HCM',
+    segment: 'STANDARD',
+    year: 2025,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'EV',
+    batteryCapacityKwh: 87.7,
+    evRangeKm: 420,
+    evChargingPort: 'CCS2_DC_AC',
+    ownerChargingPolicy: 'Chủ xe tự khai báo: khách tự thanh toán phí sạc thực tế tại trạm công cộng; đối soát ΔSoC ±3%.',
+    dailyBaseRateVnd: 1200000,
+    dailyAllInVnd: 1362000,
+    standardDays: 2,
+    standardTripTotalVnd: 2724000,
+    package12hAllInVnd: null,
+    monthlyAllInVnd: 29800000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 5000000,
+    preAuthHoldMaxVnd: 10000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 91,
+    isStaffedFleet: false,
+    hasActiveGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: true,
+    blurRadiusMeters: 750,
+    displayLat: 10.8012,
+    displayLng: 106.7405,
+    deliveryAvailable: true,
+  },
+  {
+    vehicleId: 'veh-hcm-2011',
+    title: 'Toyota Veloz Cross Top CVT (2024)',
+    cityCode: 'SGN',
+    modelSlug: 'toyota-veloz',
+    districtSlug: 'san-bay-tan-son-nhat',
+    districtLabel: 'Sân bay Tân Sơn Nhất, TP.HCM',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 880000,
+    dailyAllInVnd: 1022800,
+    standardDays: 2,
+    standardTripTotalVnd: 2045600,
+    package12hAllInVnd: 690000,
+    monthlyAllInVnd: 21800000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 3000000,
+    preAuthHoldMaxVnd: 8000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 96,
+    isStaffedFleet: true,
+    hasActiveGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 10.8184,
+    displayLng: 106.6588,
+    deliveryAvailable: true,
+  },
+  {
+    vehicleId: 'veh-hcm-2014',
+    title: 'Mazda CX-5 2.0 Premium AT (2024)',
+    cityCode: 'SGN',
+    modelSlug: 'mazda-cx-5',
+    districtSlug: 'quan-1',
+    districtLabel: 'Quận 1 — Trung tâm, TP.HCM',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 1100000,
+    dailyAllInVnd: 1256000,
+    standardDays: 2,
+    standardTripTotalVnd: 2512000,
+    package12hAllInVnd: null,
+    monthlyAllInVnd: 27400000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 4000000,
+    preAuthHoldMaxVnd: 9000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 92,
+    isStaffedFleet: false,
+    hasActiveGps: true,
+    zeroDepositOptIn: false,
+    isP2pBlurred: true,
+    blurRadiusMeters: 750,
+    displayLat: 10.7769,
+    displayLng: 106.7009,
+    deliveryAvailable: true,
+  },
+  {
+    vehicleId: 'veh-hcm-2019',
+    title: 'Hyundai Accent 1.5 AT Đặc biệt (2024)',
+    cityCode: 'SGN',
+    modelSlug: 'hyundai-accent',
+    districtSlug: 'tan-binh',
+    districtLabel: 'Quận Tân Bình, TP.HCM',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 700000,
+    dailyAllInVnd: 832000,
+    standardDays: 2,
+    standardTripTotalVnd: 1664000,
+    package12hAllInVnd: 590000,
+    monthlyAllInVnd: 17900000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 3000000,
+    preAuthHoldMaxVnd: 6000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 89,
+    isStaffedFleet: true,
+    hasActiveGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 10.8014,
+    displayLng: 106.6528,
+    deliveryAvailable: true,
+  },
+  {
+    vehicleId: 'veh-hcm-2025',
+    title: 'Kia Carnival 2.2D Signature 7 chỗ (2024)',
+    cityCode: 'SGN',
+    modelSlug: 'kia-carnival',
+    districtSlug: 'binh-thanh',
+    districtLabel: 'Quận Bình Thạnh, TP.HCM',
+    segment: 'LUXURY',
+    year: 2024,
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'DIESEL',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 2000000,
+    dailyAllInVnd: 2210000,
+    standardDays: 2,
+    standardTripTotalVnd: 4420000,
+    package12hAllInVnd: 1490000,
+    monthlyAllInVnd: 46000000,
+    securityDepositVnd: 30000000,
+    preAuthHoldMinVnd: 7000000,
+    preAuthHoldMaxVnd: 10000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 95,
+    isStaffedFleet: true,
+    hasActiveGps: true,
+    zeroDepositOptIn: false,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 10.7952,
+    displayLng: 106.7218,
+    deliveryAvailable: true,
+  },
+  /* Hà Nội (HAN — Wave 2 Gate 1) */
+  {
+    vehicleId: 'veh-han-3012',
+    title: 'VinFast VF 8 Plus EV (2025)',
+    cityCode: 'HAN',
+    modelSlug: 'vinfast-vf-8',
+    districtSlug: 'tay-ho',
+    districtLabel: 'Quận Tây Hồ, Hà Nội',
+    segment: 'STANDARD',
+    year: 2025,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'EV',
+    batteryCapacityKwh: 87.7,
+    evRangeKm: 447,
+    evChargingPort: 'CCS2_DC_AC',
+    ownerChargingPolicy: 'Chủ xe cung cấp thẻ sạc tại trạm; đối soát phần điện chênh lệch ΔSoC ±3% theo đơn giá động.',
+    dailyBaseRateVnd: 1250000,
+    dailyAllInVnd: 1415000,
+    standardDays: 2,
+    standardTripTotalVnd: 2830000,
+    package12hAllInVnd: null,
+    monthlyAllInVnd: 30900000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 5000000,
+    preAuthHoldMaxVnd: 10000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 93,
+    isStaffedFleet: false,
+    hasActiveGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: true,
+    blurRadiusMeters: 750,
+    displayLat: 21.0615,
+    displayLng: 105.8189,
+    deliveryAvailable: true,
+  },
+  {
+    vehicleId: 'veh-han-3024',
+    title: 'Mitsubishi Xpander AT Premium (2024)',
+    cityCode: 'HAN',
+    modelSlug: 'mitsubishi-xpander',
+    districtSlug: 'cau-giay',
+    districtLabel: 'Quận Cầu Giấy — Mỹ Đình, Hà Nội',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 880000,
+    dailyAllInVnd: 1022800,
+    standardDays: 2,
+    standardTripTotalVnd: 2045600,
+    package12hAllInVnd: 695000,
+    monthlyAllInVnd: 21900000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 3000000,
+    preAuthHoldMaxVnd: 8000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 95,
+    isStaffedFleet: true,
+    hasActiveGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 21.0312,
+    displayLng: 105.7834,
+    deliveryAvailable: true,
+  },
+  {
+    vehicleId: 'veh-han-3031',
+    title: 'Mazda CX-5 2.0 Luxury AT (2024)',
+    cityCode: 'HAN',
+    modelSlug: 'mazda-cx-5',
+    districtSlug: 'hoan-kiem',
+    districtLabel: 'Quận Hoàn Kiếm, Hà Nội',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 1120000,
+    dailyAllInVnd: 1277200,
+    standardDays: 2,
+    standardTripTotalVnd: 2554400,
+    package12hAllInVnd: 880000,
+    monthlyAllInVnd: 27900000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 4000000,
+    preAuthHoldMaxVnd: 9000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 91,
+    isStaffedFleet: true,
+    hasActiveGps: true,
+    zeroDepositOptIn: false,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 21.0285,
+    displayLng: 105.8542,
+    deliveryAvailable: true,
+  },
+  {
+    vehicleId: 'veh-han-3040',
+    title: 'VinFast VF 7 Plus EV (2025)',
+    cityCode: 'HAN',
+    modelSlug: 'vinfast-vf-8',
+    districtSlug: 'san-bay-noi-bai',
+    districtLabel: 'Sân bay Nội Bài, Hà Nội',
+    segment: 'STANDARD',
+    year: 2025,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'EV',
+    batteryCapacityKwh: 75.3,
+    evRangeKm: 431,
+    evChargingPort: 'CCS2_DC_AC',
+    ownerChargingPolicy: 'Giao xe pin ≥ 80% SoC; khách trả tương đương trong dung sai ±3% theo BR-13.',
+    dailyBaseRateVnd: 1080000,
+    dailyAllInVnd: 1234800,
+    standardDays: 2,
+    standardTripTotalVnd: 2469600,
+    hourly4hAllInVnd: 540000,
+    package12hAllInVnd: 840000,
+    monthlyAllInVnd: 26800000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 4000000,
+    preAuthHoldMaxVnd: 8000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 94,
+    isStaffedFleet: true,
+    hasTier2Keyless: true,
+    hasActiveGps: true,
+    hasDualGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 21.2187,
+    displayLng: 105.8041,
+    deliveryAvailable: true,
+    isB2bVatReady: true,
+    b2bSupplierType: 'LEGAL_ENTITY_FLEET',
+  },
+  /* Đà Nẵng (DAD — Phase 3 V2.0 5-City Scale) */
+  {
+    vehicleId: 'veh-dad-4010',
+    title: 'VinFast VF 8 Eco EV (2025) — Sân bay Đà Nẵng',
+    cityCode: 'DAD',
+    modelSlug: 'vinfast-vf-8',
+    districtSlug: 'san-bay-da-nang',
+    districtLabel: 'Sân bay Quốc tế Đà Nẵng (DAD)',
+    segment: 'STANDARD',
+    year: 2025,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'EV',
+    batteryCapacityKwh: 87.7,
+    evRangeKm: 420,
+    evChargingPort: 'CCS2_DC_AC',
+    ownerChargingPolicy:
+      'OEM %SoC telemetry + ảnh táp-lô lưu WORM (±3% dung sai theo BR-13); khách tự thanh toán phí sạc phát sinh.',
+    dailyBaseRateVnd: 1180000,
+    dailyAllInVnd: 1340000,
+    standardDays: 2,
+    standardTripTotalVnd: 2680000,
+    hourly4hAllInVnd: 560000,
+    package12hAllInVnd: 890000,
+    monthlyAllInVnd: 28900000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 4000000,
+    preAuthHoldMaxVnd: 9000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 96,
+    isStaffedFleet: true,
+    hasTier2Keyless: true,
+    hasActiveGps: true,
+    hasDualGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 16.0544,
+    displayLng: 108.1994,
+    deliveryAvailable: true,
+    isB2bVatReady: true,
+    b2bSupplierType: 'LEGAL_ENTITY_FLEET',
+  },
+  {
+    vehicleId: 'veh-dad-4022',
+    title: 'Mitsubishi Xpander Cross 1.5 AT (2024) — Mỹ Khê',
+    cityCode: 'DAD',
+    modelSlug: 'mitsubishi-xpander',
+    districtSlug: 'son-tra-my-khe',
+    districtLabel: 'Sơn Trà — Biển Mỹ Khê, Đà Nẵng',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 850000,
+    dailyAllInVnd: 986000,
+    standardDays: 2,
+    standardTripTotalVnd: 1972000,
+    hourly4hAllInVnd: null,
+    package12hAllInVnd: 680000,
+    monthlyAllInVnd: 21400000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 3000000,
+    preAuthHoldMaxVnd: 7000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 93,
+    isStaffedFleet: true,
+    hasTier2Keyless: false,
+    hasActiveGps: true,
+    hasDualGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 16.0618,
+    displayLng: 108.2455,
+    deliveryAvailable: true,
+    isB2bVatReady: true,
+    b2bSupplierType: 'HOUSEHOLD_BUSINESS_VAT',
+  },
+  /* Nha Trang (CXR — Phase 3 V2.0 5-City Scale) */
+  {
+    vehicleId: 'veh-cxr-5011',
+    title: 'Toyota Veloz Cross CVT (2024) — Sân bay Cam Ranh',
+    cityCode: 'CXR',
+    modelSlug: 'toyota-veloz',
+    districtSlug: 'san-bay-cam-ranh',
+    districtLabel: 'Sân bay Cam Ranh (CXR) — Bãi Dài',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 860000,
+    dailyAllInVnd: 998000,
+    standardDays: 2,
+    standardTripTotalVnd: 1996000,
+    hourly4hAllInVnd: 450000,
+    package12hAllInVnd: 690000,
+    monthlyAllInVnd: 21600000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 3000000,
+    preAuthHoldMaxVnd: 8000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 95,
+    isStaffedFleet: true,
+    hasTier2Keyless: true,
+    hasActiveGps: true,
+    hasDualGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 12.0067,
+    displayLng: 109.2194,
+    deliveryAvailable: true,
+    isB2bVatReady: true,
+    b2bSupplierType: 'LEGAL_ENTITY_FLEET',
+  },
+  {
+    vehicleId: 'veh-cxr-5028',
+    title: 'Mazda CX-5 2.0 Premium AT (2024) — Trần Phú',
+    cityCode: 'CXR',
+    modelSlug: 'mazda-cx-5',
+    districtSlug: 'loc-tho-tran-phu',
+    districtLabel: 'Lộc Thọ — Đường Trần Phú, Nha Trang',
+    segment: 'STANDARD',
+    year: 2024,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'GASOLINE',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 1060000,
+    dailyAllInVnd: 1212000,
+    standardDays: 2,
+    standardTripTotalVnd: 2424000,
+    hourly4hAllInVnd: null,
+    package12hAllInVnd: null,
+    monthlyAllInVnd: 26200000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 4000000,
+    preAuthHoldMaxVnd: 9000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 90,
+    isStaffedFleet: false,
+    hasTier2Keyless: false,
+    hasActiveGps: true,
+    hasDualGps: false,
+    zeroDepositOptIn: false,
+    isP2pBlurred: true,
+    blurRadiusMeters: 750,
+    displayLat: 12.2388,
+    displayLng: 109.1967,
+    deliveryAvailable: true,
+    isB2bVatReady: false,
+    b2bSupplierType: 'INDIVIDUAL_P2P_NO_VAT',
+  },
+  /* Phú Quốc (PQC — Phase 3 V2.0 5-City Scale) */
+  {
+    vehicleId: 'veh-pqc-6015',
+    title: 'VinFast VF 8 Plus EV (2025) — Sân bay Phú Quốc',
+    cityCode: 'PQC',
+    modelSlug: 'vinfast-vf-8',
+    districtSlug: 'san-bay-phu-quoc',
+    districtLabel: 'Sân bay Quốc tế Phú Quốc (PQC)',
+    segment: 'STANDARD',
+    year: 2025,
+    seats: 5,
+    transmission: 'AT',
+    fuelType: 'EV',
+    batteryCapacityKwh: 87.7,
+    evRangeKm: 447,
+    evChargingPort: 'CCS2_DC_AC',
+    ownerChargingPolicy:
+      'Giao pin ≥ 80% SoC, đối soát ΔSoC ±3% qua ảnh táp-lô WORM hoặc OEM telemetry; khách tự thanh toán phí sạc thực tế.',
+    dailyBaseRateVnd: 1220000,
+    dailyAllInVnd: 1384000,
+    standardDays: 2,
+    standardTripTotalVnd: 2768000,
+    hourly4hAllInVnd: 580000,
+    package12hAllInVnd: 920000,
+    monthlyAllInVnd: 29900000,
+    securityDepositVnd: 15000000,
+    preAuthHoldMinVnd: 4000000,
+    preAuthHoldMaxVnd: 9000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 95,
+    isStaffedFleet: true,
+    hasTier2Keyless: true,
+    hasActiveGps: true,
+    hasDualGps: true,
+    zeroDepositOptIn: true,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 10.1698,
+    displayLng: 103.9931,
+    deliveryAvailable: true,
+    isB2bVatReady: true,
+    b2bSupplierType: 'APPROVED_RESELLER_MODEL',
+  },
+  {
+    vehicleId: 'veh-pqc-6030',
+    title: 'Kia Carnival 2.2D Signature (2024) — Dương Đông',
+    cityCode: 'PQC',
+    modelSlug: 'kia-carnival',
+    districtSlug: 'duong-dong-pqc',
+    districtLabel: 'Dương Đông — Trung tâm Phú Quốc',
+    segment: 'LUXURY',
+    year: 2024,
+    seats: 7,
+    transmission: 'AT',
+    fuelType: 'DIESEL',
+    batteryCapacityKwh: null,
+    evRangeKm: null,
+    evChargingPort: null,
+    ownerChargingPolicy: null,
+    dailyBaseRateVnd: 2100000,
+    dailyAllInVnd: 2320000,
+    standardDays: 2,
+    standardTripTotalVnd: 4640000,
+    hourly4hAllInVnd: null,
+    package12hAllInVnd: 1550000,
+    monthlyAllInVnd: 47500000,
+    securityDepositVnd: 30000000,
+    preAuthHoldMinVnd: 7000000,
+    preAuthHoldMaxVnd: 10000000,
+    instantBookEnabled: true,
+    calendarHealthScore: 94,
+    isStaffedFleet: true,
+    hasTier2Keyless: false,
+    hasActiveGps: true,
+    hasDualGps: true,
+    zeroDepositOptIn: false,
+    isP2pBlurred: false,
+    blurRadiusMeters: 0,
+    displayLat: 10.2194,
+    displayLng: 103.9632,
+    deliveryAvailable: true,
+    isB2bVatReady: true,
+    b2bSupplierType: 'LEGAL_ENTITY_FLEET',
+  },
+];
+
+async function fetchSeoJson<T>(path: string): Promise<T | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      next: { revalidate: 300 },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function getSeoDistricts(): Promise<SeoDistrict[]> {
+  const remote = await fetchSeoJson<
+    Array<{ slug: string; nameVi?: string; vehicleCount?: number; startingDailyAllInVnd?: number }>
+  >('/seo/districts');
+  if (Array.isArray(remote) && remote.length > 0) {
+    return FALLBACK_SEO_DISTRICTS.map((fallback) => {
+      const match = remote.find((r) => r.slug === fallback.slug);
+      if (!match) return fallback;
+      return {
+        ...fallback,
+        name: match.nameVi ?? fallback.name,
+        availableCount: match.vehicleCount ?? fallback.availableCount,
+        minDailyAllInVnd: match.startingDailyAllInVnd ?? fallback.minDailyAllInVnd,
+      };
+    });
+  }
+  return FALLBACK_SEO_DISTRICTS;
+}
+
+export async function getSeoDistrictBySlug(slug: string): Promise<SeoDistrict | null> {
+  const list = await getSeoDistricts();
+  return list.find((d) => d.slug === slug) ?? null;
+}
+
+export async function getSeoModels(): Promise<SeoModel[]> {
+  const remote = await fetchSeoJson<
+    Array<{
+      slug: string;
+      displayName?: string;
+      startingDailyAllInVnd?: number;
+      seats?: number;
+    }>
+  >('/seo/models');
+  if (Array.isArray(remote) && remote.length > 0) {
+    return FALLBACK_SEO_MODELS.map((fallback) => {
+      const match = remote.find((r) => r.slug === fallback.slug);
+      if (!match) return fallback;
+      return {
+        ...fallback,
+        name: match.displayName ?? fallback.name,
+        seats: match.seats ?? fallback.seats,
+        minDailyAllInVnd: match.startingDailyAllInVnd ?? fallback.minDailyAllInVnd,
+      };
+    });
+  }
+  return FALLBACK_SEO_MODELS;
+}
+
+export async function getSeoModelBySlug(slug: string): Promise<SeoModel | null> {
+  const list = await getSeoModels();
+  return list.find((m) => m.slug === slug) ?? null;
+}
+
+export async function getSeoVehicles(filter?: {
+  cityCode?: CityCode;
+  districtSlug?: string;
+  modelSlug?: string;
+  fuelType?: 'EV';
+}): Promise<SeoVehicleCard[]> {
+  const params = new URLSearchParams();
+  if (filter?.districtSlug) params.set('district', filter.districtSlug);
+  if (filter?.modelSlug) params.set('model', filter.modelSlug);
+  if (filter?.cityCode) params.set('city', filter.cityCode);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  const remote = await fetchSeoJson<
+    Array<{
+      id: string;
+      title: string;
+      transmission: 'AT' | 'MT';
+      fuelType: 'GASOLINE' | 'DIESEL' | 'HYBRID' | 'EV';
+      seats: number;
+      batteryCapacityKwh?: number | null;
+      isP2pBlurred?: boolean;
+      locationBlurRadiusMeters?: number;
+      dailyBaseRateVnd: number;
+      dailyAllInVnd: number;
+      standardTripTotalVnd?: number;
+      instantBookEnabled: boolean;
+      calendarHealthScore: number;
+      deliveryAvailable?: boolean;
+    }>
+  >(`/seo/vehicles${query}`);
+
+  if (Array.isArray(remote) && remote.length > 0) {
+    const mapped: SeoVehicleCard[] = remote.map((item) => ({
+      vehicleId: item.id,
+      title: item.title,
+      cityCode: filter?.cityCode ?? 'SGN',
+      modelSlug: filter?.modelSlug ?? 'mitsubishi-xpander',
+      districtSlug: filter?.districtSlug ?? 'quan-7',
+      districtLabel:
+        FALLBACK_SEO_DISTRICTS.find((d) => d.slug === filter?.districtSlug)?.shortName ?? 'TP.HCM',
+      segment: 'STANDARD',
+      year: 2024,
+      seats: item.seats,
+      transmission: item.transmission,
+      fuelType: item.fuelType,
+      batteryCapacityKwh: item.batteryCapacityKwh ?? null,
+      evRangeKm: item.fuelType === 'EV' ? 420 : null,
+      evChargingPort: item.fuelType === 'EV' ? 'CCS2_DC_AC' : null,
+      ownerChargingPolicy:
+        item.fuelType === 'EV' ? 'Đối soát ΔSoC ±3% theo ảnh táp-lô lưu WORM.' : null,
+      dailyBaseRateVnd: item.dailyBaseRateVnd,
+      dailyAllInVnd: item.dailyAllInVnd,
+      standardDays: 2,
+      standardTripTotalVnd: item.standardTripTotalVnd ?? item.dailyAllInVnd * 2,
+      package12hAllInVnd: null,
+      monthlyAllInVnd: item.dailyAllInVnd * 22,
+      securityDepositVnd: 15000000,
+      preAuthHoldMinVnd: 3000000,
+      preAuthHoldMaxVnd: 8000000,
+      instantBookEnabled: item.instantBookEnabled,
+      calendarHealthScore: Math.round(item.calendarHealthScore),
+      isStaffedFleet: !item.isP2pBlurred,
+      hasActiveGps: true,
+      zeroDepositOptIn: false,
+      isP2pBlurred: Boolean(item.isP2pBlurred),
+      blurRadiusMeters: item.locationBlurRadiusMeters ?? 750,
+      displayLat: 10.7769,
+      displayLng: 106.7009,
+      deliveryAvailable: Boolean(item.deliveryAvailable),
+    }));
+    return filter?.fuelType ? mapped.filter((v) => v.fuelType === filter.fuelType) : mapped;
+  }
+
+  let items = FALLBACK_SEO_VEHICLES;
+  if (filter?.cityCode) {
+    items = items.filter((v) => v.cityCode === filter.cityCode);
+  }
+  if (filter?.fuelType) {
+    items = items.filter((v) => v.fuelType === filter.fuelType);
+  }
+  if (filter?.districtSlug) {
+    const exact = items.filter((v) => v.districtSlug === filter.districtSlug);
+    if (exact.length > 0) {
+      const others = items.filter((v) => v.districtSlug !== filter.districtSlug).slice(0, 3);
+      return [...exact, ...others];
+    }
+  }
+  if (filter?.modelSlug) {
+    const exact = items.filter((v) => v.modelSlug === filter.modelSlug);
+    if (exact.length > 0) return exact;
+  }
+  return items;
+}
+
+export async function getSeoVehicleById(id: string): Promise<SeoVehicleCard | null> {
+  const all = await getSeoVehicles();
+  return all.find((v) => v.vehicleId === id) ?? null;
+}

@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-drivo-surface text-drivo-navy antialiased;
+  }
+}
+
+@layer components {
+  /** Primary DRIVO Brand Pill CTA Gradient (#00A9C6 Electric Teal -> #10B981 Emerald) */
+  .drivo-cta-gradient {
+    background-image: linear-gradient(90deg, #00A9C6 0%, #10B981 100%);
+    transition: filter 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+  }
+
+  .drivo-cta-gradient:hover {
+    filter: brightness(0.95);
+  }
+
+  /** Ice-Wash Hero Section Surface (#E4F5F8 -> #FFFFFF) */
+  .drivo-hero-ice {
+    background-image: linear-gradient(180deg, #E4F5F8 0%, #F2FAFC 52%, #FFFFFF 100%);
+  }
+
+  /** Deep Ocean-Teal Promo & Authority Banner (#083A4F -> #007991) */
+  .drivo-banner-gradient {
+    background-image: linear-gradient(90deg, #083A4F 0%, #007991 100%);
+  }
+}
