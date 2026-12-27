@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -99,10 +99,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -407,7 +407,7 @@ jobs:
       # are automated in `.github/workflows/release-android.yml` + `apps/drivo_app/fastlane/Fastfile`.
 
       - name: Upload Android dev debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: drivo-dev-debug-apk
           path: apps/drivo_app/build/app/outputs/flutter-apk/app-dev-debug.apk
@@ -418,7 +418,7 @@ jobs:
     runs-on: macos-15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Flutter 3.50.1
         uses: subosito/flutter-action@v2
@@ -514,10 +514,10 @@ jobs:
         working-directory: backend
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -556,10 +556,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -597,10 +597,10 @@ jobs:
         working-directory: web
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -652,6 +652,10 @@ jobs:
             .next/server/app/b2b/bookings/page.js \
             .next/server/app/b2b/billing/page.js \
             .next/server/app/admin/page.js \
+            .next/server/app/admin/login/page.js \
+            .next/server/app/admin/users/page.js \
+            .next/server/app/admin/promotions/page.js \
+            .next/server/app/admin/b2b-transport/page.js \
             .next/server/app/admin/ekyc/page.js \
             .next/server/app/admin/vehicles/page.js \
             .next/server/app/admin/bookings/page.js \
@@ -670,4 +674,4 @@ jobs:
               exit 1
             }
           done
-          echo "OK: Verified .next/standalone/server.js, /api/health, and all 3 Web Portals (5-City Marketplace + Chauffeur/Empty-Leg/RFQ, B2B Corporate Portal, and 13 Admin Desks incl. SOC 24/7 & Gate 3 Scorecard)."
+          echo "OK: Verified .next/standalone/server.js, /api/health, and all 3 Web Portals (5-City Marketplace + Chauffeur/Empty-Leg/RFQ, B2B Corporate Portal, and 18 Admin Desks incl. 2FA Login, Users, Promotions, B2B/ND 158, SOC 24/7 & Gate 3 Scorecard)."

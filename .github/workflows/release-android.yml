@@ -45,10 +45,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -72,10 +72,10 @@ jobs:
       MAX_AAB_BYTES: "41943040"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -218,7 +218,7 @@ jobs:
           fi
 
       - name: Upload AAB & Debug Symbols artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: drivo-android-${{ env.TARGET_FLAVOR }}-release
           path: |
@@ -247,10 +247,10 @@ jobs:
       TELEMETRY_JSON: ${{ inputs.telemetry_json || '' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -263,7 +263,7 @@ jobs:
         run: gem install fastlane --no-document
 
       - name: Download built AAB & mapping artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: drivo-android-${{ env.TARGET_FLAVOR }}-release
           path: release-artifacts
