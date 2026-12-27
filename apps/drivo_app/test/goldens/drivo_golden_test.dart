@@ -25,20 +25,36 @@ Widget _themedBox({
   required Widget child,
   double textScale = 1.0,
 }) {
-  return MediaQuery(
-    data: MediaQueryData(
-      size: const Size(380, 640),
-      textScaler: TextScaler.linear(textScale),
-    ),
-    child: Theme(
-      data: DrivoTheme.forRole(role, brightness: brightness),
-      child: Material(
-        child: SizedBox(
-          width: 360,
-          child: Padding(padding: const EdgeInsets.all(8), child: child),
+  return Builder(
+    builder: (context) {
+      // Bảo toàn font `'Ahem'` của Alchemist `CiGoldensConfig(obscureText: true)`
+      // để kích thước chữ & bố cục đồng nhất giữa Windows và Ubuntu CI.
+      final inheritedFont = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+      var roleTheme = DrivoTheme.forRole(role, brightness: brightness);
+      if (inheritedFont != null && inheritedFont.isNotEmpty) {
+        roleTheme = roleTheme.copyWith(
+          textTheme: roleTheme.textTheme.apply(fontFamily: inheritedFont),
+          primaryTextTheme: roleTheme.primaryTextTheme.apply(
+            fontFamily: inheritedFont,
+          ),
+        );
+      }
+      return MediaQuery(
+        data: MediaQueryData(
+          size: const Size(380, 640),
+          textScaler: TextScaler.linear(textScale),
         ),
-      ),
-    ),
+        child: Theme(
+          data: roleTheme,
+          child: Material(
+            child: SizedBox(
+              width: 360,
+              child: Padding(padding: const EdgeInsets.all(8), child: child),
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 

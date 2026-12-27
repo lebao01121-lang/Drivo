@@ -14,7 +14,9 @@ final class _FakeReviewRepository implements ReviewRepository {
 
   final TripReviewEntity? seededPeer;
   TripReviewEntity? _mine;
-  final DateTime _completed = DateTime.utc(2026, 12, 10, 10);
+  final DateTime _completed = DateTime.now().toUtc().subtract(
+    const Duration(hours: 6),
+  );
 
   @override
   Future<Result<DoubleBlindReviewSession>> loadReviewSession({
@@ -239,7 +241,9 @@ void main() {
             rating: 5,
             comment: 'Khách rất giữ xe',
             tags: const <String>[],
-            submittedAtUtc: DateTime.utc(2026, 12, 10, 12),
+            submittedAtUtc: DateTime.now().toUtc().subtract(
+              const Duration(hours: 4),
+            ),
           ),
         );
         final container = ProviderContainer(

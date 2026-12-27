@@ -414,8 +414,8 @@ jobs:
           retention-days: 7
 
   mobile-ios-macos:
-    name: Mobile iOS V2.0 + Phase 4 Store Gate (macOS 15)
-    runs-on: macos-15
+    name: Mobile iOS V2.0 + Phase 4 Store Gate (macOS 15 Intel)
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

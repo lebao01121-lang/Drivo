@@ -49,7 +49,9 @@ void _expectNoBannedTerms(WidgetTester tester) {
 
 final class _FakeCluster2ReviewRepository implements ReviewRepository {
   TripReviewEntity? _mine;
-  final DateTime _completed = DateTime.utc(2026, 12, 10, 10);
+  final DateTime _completed = DateTime.now().toUtc().subtract(
+    const Duration(hours: 6),
+  );
 
   @override
   Future<Result<DoubleBlindReviewSession>> loadReviewSession({

@@ -60,9 +60,9 @@ jobs:
         run: node scripts/release_rollback_guard.mjs --self-test
 
   build-and-deploy-ios:
-    name: Build Obfuscated IPA, Upload dSYM & Deploy TestFlight / 7-Day Phased Release (macOS 15)
+    name: Build Obfuscated IPA, Upload dSYM & Deploy TestFlight / 7-Day Phased Release (macOS 15 Intel)
     needs: pre-release-gates
-    runs-on: macos-15
+    runs-on: macos-15-intel
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'prod' }}
     timeout-minutes: 45
     env:
