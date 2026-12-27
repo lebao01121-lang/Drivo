@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Drivo App</string>
+	<string>Drivo</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,10 +22,49 @@
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>vn.drivo.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>drivo</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>momo</string>
+		<string>zalopay</string>
+		<string>vnpay</string>
+		<string>vcbdigibank</string>
+		<string>techcombank</string>
+		<string>mbbank</string>
+		<string>bidvsmartbanking</string>
+		<string>vietinbankipay</string>
+		<string>vietqr</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NFCReaderUsageDescription</key>
+	<string>Drivo cần quyền đọc NFC để đọc chip CCCD gắn chip và Hộ chiếu điện tử ICAO 9303 phục vụ định danh eKYC. / Drivo uses NFC to read Vietnam eID chips and ICAO 9303 e-Passports for eKYC identity verification.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Drivo sử dụng Bluetooth ở chế độ tiền cảnh để mở và khóa xe bằng Chìa khóa số Tier-2 mà không theo dõi vị trí của bạn. / Drivo uses foreground Bluetooth strictly for Tier-2 Digital Key vehicle unlock and lock without location tracking.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Drivo kết nối Bluetooth năng lượng thấp (BLE) với hộp IoT trên xe trong chuyến thuê để mở và khóa cửa xe an toàn. / Drivo connects via Bluetooth Low Energy (BLE) to your rental vehicle IoT box for secure door unlock and lock.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Drivo cần quyền sử dụng Camera để quét CCCD, Hộ chiếu, GPLX, xác thực khuôn mặt sống (Liveness) và chụp ảnh biên bản bàn giao xe 16+ điểm. / Drivo needs Camera access to scan eID, Passport, driver license, run live face Liveness verification, and capture 16+ point handover inspection photos.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Drivo sử dụng Face ID để xác thực lại trước các thao tác nhạy cảm như thanh toán, mở khóa Chìa khóa số Tier-2 và đối soát rút thu nhập. / Drivo uses Face ID to re-authenticate sensitive actions including payments, Tier-2 Digital Key unlock, and payout reconciliation.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Drivo cần quyền vị trí khi bạn đang sử dụng ứng dụng để tìm xe tự lái gần bạn và ghi nhận tọa độ bàn giao xe minh bạch. / Drivo needs foreground location access while using the app to discover nearby self-drive cars and record transparent handover coordinates.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Drivo cần quyền lưu ảnh vào Thư viện ảnh khi bạn lưu mã VietQR thanh toán hoặc chứng từ giao dịch. / Drivo needs Photo Library add permission when you save a VietQR payment code or transaction receipt.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -65,6 +104,10 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>com.apple.developer.nfc.readersession.iso7816.select-identifiers</key>
+	<array>
+		<string>A0000002471001</string>
 	</array>
 </dict>
 </plist>

@@ -1,0 +1,215 @@
+{
+  "schemaVersion": "2.0.0",
+  "applicationId": "vn.drivo.app",
+  "targetSdk": 36,
+  "minSdk": 26,
+  "legalComplianceBasis": [
+    "Vietnam Personal Data Protection Law 91/2025/QH15",
+    "Decree 356/2025/ND-CP",
+    "Vietnam E-Commerce Law 122/2025/QH15",
+    "Decree 117/2025/ND-CP (Tax Withholding)",
+    "Decree 158/2024/ND-CP (Road Transport Business & Yellow-Plate Chauffeur)",
+    "Vietnam Road Traffic Order & Safety Law 2024 (Vienna 1968 IDP & 4h/10h Driving Limits)",
+    "Vietnam Cybersecurity Law 2018 & Decree 53/2022/ND-CP",
+    "PCI DSS SAQ-A (Hosted 3DS2 PSP Card Pre-Auth & Tokenization)"
+  ],
+  "securityPractices": {
+    "dataEncryptedInTransit": true,
+    "transportSecurityDetails": "TLS 1.2+ with SPKI public-key pinning (primary + backup pin rotation)",
+    "dataEncryptedAtRestVietnamRegion": true,
+    "androidAllowBackup": false,
+    "inAppAccountDeletionSupported": true,
+    "accountDeletionPolicySummary": "Users can initiate account deletion in-app; deletion blocks during active trips, open disputes, or negative reconciliation balance, and anonymizes PII while retaining statutory accounting/tax/contract records.",
+    "sensitiveScreenProtection": "FLAG_SECURE applied per sensitive screen (CCCD & ICAO 9303 e-Passport eKYC, contract, tax/earnings, VietQR, Tier-1 Key-box PIN, Tier-2 Digital Key)",
+    "sensitiveIdImagesStoredOnDevice": false,
+    "cardPanStoredOrProcessedInApp": false,
+    "cardPreAuthArchitecture": "Hosted 3DS2 PSP tokenization (PCI DSS SAQ-A); app never renders raw card PAN/CVV fields; hold duration strictly <= 7 days and never used for 30-day traffic fine holds.",
+    "onDeviceDashboardOcr": "ML Kit / on-device dashboard OCR runs strictly locally on device with zero external OCR image transfer.",
+    "keyboxPinStorage": "Tier-1 Smart Key-box one-time PIN is held strictly in volatile RAM and wiped immediately on exit.",
+    "tier2DigitalKeyArchitecture": "Foreground-only Tier-2 BLE Digital Key using Android BLUETOOTH_SCAN (neverForLocation) + BLUETOOTH_CONNECT and iOS CoreBluetooth foreground with non-exportable ECDSA P-256 keys inside Android Keystore (StrongBox preferred -> TEE fallback) / iOS Secure Enclave (Keychain fallback), anti-replay Challenge-Response, and hardware-signed offline basement return payloads.",
+    "icao9303PassportNfc": "On-device ICAO 9303 e-Passport NFC chip reading (AID A0000002471001, MRZ + BAC/PACE + SOD Passive Auth + Liveness) alongside Vietnam CCCD NFC; raw ID/passport images are never persisted locally on device.",
+    "remoteEngineCutoffSupported": false,
+    "crossAppTracking": false,
+    "dataSoldToThirdParties": false
+  },
+  "granularConsentModelLaw91_2025": [
+    {
+      "consentKey": "basic_contract_processing",
+      "required": true,
+      "defaultValue": false,
+      "purpose": "Account creation, bilingual rental & yellow-plate transport contract execution, B2B corporate trip dispatch, booking notifications, and dispute resolution."
+    },
+    {
+      "consentKey": "biometric_and_government_id",
+      "required": true,
+      "defaultValue": false,
+      "purpose": "NFC CCCD chip reading, ICAO 9303 e-Passport NFC reading, Liveness verification, Vietnam GPLX / Vienna 1968 IDP BR-01 verification, and VNeID seller identification."
+    },
+    {
+      "consentKey": "vehicle_telematics_disclosure",
+      "required": false,
+      "defaultValue": false,
+      "purpose": "Separate disclosure regarding vehicle-installed Dual-GPS anti-theft hardware (PRIMARY_WIRED + SECONDARY_HIDDEN_BATTERY; coarse 15-30m P2P view, realtime only on L3+ alerts, zero remote engine cut-off); the mobile app itself never collects background location."
+    },
+    {
+      "consentKey": "card_on_file_mit_consent",
+      "required": false,
+      "defaultValue": false,
+      "purpose": "Separate optional consent for Hosted PSP Card-on-File tokenization and Merchant-Initiated Transactions (MIT) under acquirer rules."
+    },
+    {
+      "consentKey": "marketing_and_promotions",
+      "required": false,
+      "defaultValue": false,
+      "purpose": "Optional promotional messages; strictly OFF by default and independently withdrawable."
+    }
+  ],
+  "locationPolicy": {
+    "foregroundWhenInUseOnly": true,
+    "backgroundLocationCollected": false,
+    "bluetoothForegroundDigitalKeyOnly": true,
+    "bluetoothNeverForLocationFlag": true,
+    "exactLocationPurpose": "Discover nearby self-drive and chauffeur vehicles across 5 cities (SGN/HAN/DAD/CXR/PQC), foreground 500m Digital Key token check, staff foreground handover check-in, and record handover evidence coordinates with mock-GPS detection."
+  },
+  "bluetoothPolicy": {
+    "androidScanNeverForLocation": true,
+    "foregroundOnly": true,
+    "usedForLocationInference": false,
+    "purpose": "Foreground BLE Challenge-Response communication with Tier-2 vehicle IoT boxes for unlock, lock, and door/battery status verification."
+  },
+  "collectedDataTypes": [
+    {
+      "category": "Personal info",
+      "dataType": "Name",
+      "collected": true,
+      "shared": true,
+      "sharedWith": "Licensed Trip Insurer, CA E-Contract Provider, Yellow-Plate Transport Enterprise (Passenger Manifest), Counterparty per active rental contract",
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["App functionality", "Account management", "Fraud prevention, security, and compliance"],
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeName"
+    },
+    {
+      "category": "Personal info",
+      "dataType": "Phone number",
+      "collected": true,
+      "shared": false,
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["App functionality", "Account management", "Fraud prevention, security, and compliance"],
+      "notes": "Real phone numbers remain masked behind virtual-number calling even after payment.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypePhoneNumber"
+    },
+    {
+      "category": "Personal info",
+      "dataType": "Email address",
+      "collected": true,
+      "shared": false,
+      "ephemeral": false,
+      "required": false,
+      "purposes": ["App functionality", "Account management"],
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeEmailAddress"
+    },
+    {
+      "category": "Personal info",
+      "dataType": "User IDs",
+      "collected": true,
+      "shared": false,
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["App functionality", "Account management", "Fraud prevention, security, and compliance"],
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeUserID"
+    },
+    {
+      "category": "Personal info",
+      "dataType": "Government IDs & Biometric Verification (CCCD NFC, ICAO 9303 e-Passport NFC, GPLX/IDP, Liveness, VNeID)",
+      "collected": true,
+      "shared": true,
+      "sharedWith": "Licensed Vietnam eKYC Vendor (VNPT/FPT.AI/Kalapa/C06-RAR), Licensed Trip Insurer, CA E-Contract Provider",
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["App functionality", "Fraud prevention, security, and compliance"],
+      "notes": "Raw CCCD, e-Passport, and GPLX/IDP images are never persisted locally on device and cannot be downloaded by vehicle owners.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeSensitiveInfo"
+    },
+    {
+      "category": "Location",
+      "dataType": "Approximate location",
+      "collected": true,
+      "shared": false,
+      "ephemeral": true,
+      "required": false,
+      "purposes": ["App functionality"],
+      "notes": "Foreground only while using 5-city map discovery; P2P vehicle coordinates are blurred before deposit.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeCoarseLocation"
+    },
+    {
+      "category": "Location",
+      "dataType": "Precise location",
+      "collected": true,
+      "shared": false,
+      "ephemeral": false,
+      "required": false,
+      "purposes": ["App functionality", "Fraud prevention, security, and compliance"],
+      "notes": "Foreground only at discovery, 16+ point handover evidence capture, staff delivery check-in, and SOS alert trigger; zero background location.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypePreciseLocation"
+    },
+    {
+      "category": "Financial info",
+      "dataType": "User payment info, Hosted PSP Card Pre-Auth Token, B2B Corporate Billing & Owner Payout Bank Account",
+      "collected": true,
+      "shared": true,
+      "sharedWith": "SBV-licensed Payment Intermediary (TGTT), PCI-DSS Hosted 3DS2 Acquirer/PSP, B2B e-Invoice VAT Provider, and Tax Authority reporting per Decree 117/2025",
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["App functionality", "Fraud prevention, security, and compliance"],
+      "notes": "Zero raw card PAN/CVV handled in app (PCI DSS SAQ-A Hosted 3DS2). Payout accounts require 100% eKYC name match and enforce a 72-hour change lock.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypePaymentInfo"
+    },
+    {
+      "category": "Photos and videos",
+      "dataType": "Photos and Videos",
+      "collected": true,
+      "shared": true,
+      "sharedWith": "Trip counterparty & Admin Dispute Desk (WORM object-locked storage with SHA-256)",
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["App functionality", "Fraud prevention, security, and compliance"],
+      "notes": "16+ point guided handover photos, hardware-signed offline basement return bundles, 30-60s hardware-watermarked handover video, dashboard EV %SoC/ODO OCR (processed on-device), Quick Micro-Claim evidence, and traffic fine notice photos.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypePhotosorVideos"
+    },
+    {
+      "category": "Messages",
+      "dataType": "Other in-app messages",
+      "collected": true,
+      "shared": false,
+      "ephemeral": false,
+      "required": false,
+      "purposes": ["App functionality", "Fraud prevention, security, and compliance"],
+      "notes": "Structured in-app rental chat (including Offer & Quick Micro-Claim cards) with server-side phone/QR/link moderation and dispute evidence logs.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeOtherUserContent"
+    },
+    {
+      "category": "App info and performance",
+      "dataType": "Crash logs and diagnostics",
+      "collected": true,
+      "shared": false,
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["App functionality", "Analytics"],
+      "notes": "All PII (CCCD, passport numbers, phone numbers, license plates) redacted via PiiRedactor before logging.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeCrashData"
+    },
+    {
+      "category": "Device or other IDs",
+      "dataType": "Device or other IDs",
+      "collected": true,
+      "shared": false,
+      "ephemeral": false,
+      "required": true,
+      "purposes": ["Fraud prevention, security, and compliance"],
+      "notes": "Hardware ECDSA P-256 public key fingerprint for Tier-2 Digital Key & offline handover binding, anti-fraud device fingerprint, Play Integrity / App Attest, and FCM push token.",
+      "iosPrivacyManifestEquivalent": "NSPrivacyCollectedDataTypeDeviceID"
+    }
+  ]
+}

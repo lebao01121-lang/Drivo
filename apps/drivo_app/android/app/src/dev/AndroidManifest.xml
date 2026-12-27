@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Metadata chỉ áp dụng cho flavor `dev` (Dev Spike Lab — không ảnh hưởng `staging` / `prod`) -->
+    <application>
+        <meta-data
+            android:name="vn.drivo.dev.ble_spike_enabled"
+            android:value="true" />
+    </application>
+</manifest>
