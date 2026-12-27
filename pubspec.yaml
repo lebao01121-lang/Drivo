@@ -12,6 +12,10 @@ workspace:
   - packages/drivo_l10n
   - packages/drivo_api_client
   - packages/drivo_analytics
+  - plugins/drivo_ekyc
+  - plugins/drivo_media_watermark
+  - plugins/drivo_secure_screen
+  - plugins/drivo_key_access
 
 dev_dependencies:
   flutter_lints: ^6.0.0

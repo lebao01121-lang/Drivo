@@ -1,0 +1,82 @@
+name: drivo-local
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: drivo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-drivo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drivo_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-drivo}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - drivo_postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-extensions.sh:/docker-entrypoint-initdb.d/01-init-extensions.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-drivo} -d ${POSTGRES_DB:-drivo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: drivo-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - drivo_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: drivo-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-drivo_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-drivo_minio_local_pass}
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - drivo_minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: drivo-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-drivo_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-drivo_minio_local_pass}
+      S3_WORM_BUCKET: ${S3_WORM_BUCKET:-drivo-evidence-worm}
+      S3_WORM_RETENTION_DAYS: ${S3_WORM_RETENTION_DAYS:-365}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing --with-lock "local/$${S3_WORM_BUCKET}"
+        mc version enable "local/$${S3_WORM_BUCKET}"
+        mc retention set --default GOVERNANCE "$${S3_WORM_RETENTION_DAYS}d" "local/$${S3_WORM_BUCKET}"
+        echo "MinIO WORM bucket local/$${S3_WORM_BUCKET} initialized with Object Lock, Versioning, and $${S3_WORM_RETENTION_DAYS}d retention."
+
+volumes:
+  drivo_postgres_data:
+  drivo_redis_data:
+  drivo_minio_data:

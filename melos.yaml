@@ -3,6 +3,7 @@ name: drivo_workspace
 packages:
   - apps/*
   - packages/*
+  - plugins/*
 
 scripts:
   analyze:
@@ -12,12 +13,16 @@ scripts:
     description: Chạy phân tích tĩnh trên toàn bộ workspace.
 
   format:
-    run: dart format apps packages
+    run: dart format apps packages plugins tool
     description: Định dạng mã nguồn Dart theo chuẩn.
 
   format:check:
-    run: dart format --output=none --set-exit-if-changed apps packages
+    run: dart format --output=none --set-exit-if-changed apps packages plugins tool
     description: Kiểm tra định dạng mã nguồn Dart (dùng trong CI).
+
+  arch:check:
+    run: dart run tool/check_clean_arch.dart
+    description: Kiểm tra luật phụ thuộc Clean Architecture (presentation -> application -> domain <- data).
 
   test:
     run: flutter test

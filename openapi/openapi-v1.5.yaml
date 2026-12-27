@@ -1,0 +1,7039 @@
+openapi: 3.0.3
+info:
+  title: Drivo Core Backend API
+  version: 1.5.0
+  description: >-
+    Drivo Phase 2 — V1.5 API Specification ("Tài chính thông minh & Tăng trưởng", Workstreams 1–8)
+
+    Superset of MVP v1.0.0 preserving all 83 MVP endpoints plus V1.5 capabilities:
+
+    - 3-Wave Feature Flags & Fine Support Circuit Breaker (auto-closes at loss_ratio > 80%)
+
+    - PCI DSS SAQ-A Hosted 3DS2 Card Pre-auth (3M–10M VND, <= 7d hold, never for 30d fines) & MIT Consent
+
+    - Rule-based Trust Score v1 (SHADOW_MODE / LIVE_MODE, Tier S/A/B/C, 4-condition zero-deposit, Law 91/2025 appeal)
+
+    - Multi-City (SGN / HAN), Voucher Engine (CM2 guard), 2-Way Referral, Repeat-Renter Discount, Anti-Fraud Graph
+
+    - Full Mini-SaaS Fleet (multi-branch, 5-role RBAC, audit logs, staff GPS dispatch, per-vehicle P&L, DPA + Private
+    Orders)
+
+    - Make an Offer (>= 4d weekdays), Quick Micro-Claim 2-Step (< 2M VND + Exclusion Matrix), Automated Dispute SLA, 12h
+    Staffed-Fleet (CM1 > 0), Simple Monthly, Multi-Car RtB (<= 3 atomic cancel), Chat AI/OCR Moderation
+
+    - 4G GPS IotGateway + Theft Risk Engine (L1–L4, 15–30m coarse vs L3+ realtime, 1-tap false-alarm suppression, ZERO
+    remote engine cut-off)
+
+    - Tier-1 Smart Key-box PIN + Dev-only V2.0 BLE Ed25519 Offline Token Spike + EV Advanced Search Filters
+
+    - Admin Governance (Unit Economics Gate 1/Gate 2, Anti-Fraud Graph, Trust Score, Security GPS).
+servers:
+  - url: http://localhost:3001/v1
+    description: Local Development Server
+  - url: https://api-dev.drivo.vn/v1
+    description: Dev Environment
+tags:
+  - name: System
+    description: Health check, dynamic system configs, feature flags & SPKI pin rotation
+  - name: Auth & Privacy
+    description: OTP/OAuth authentication, refresh token rotation, Law 91/2025 granular consent & audit, account deletion
+  - name: eKYC & Eligibility
+    description: NFC CCCD + Liveness, non-NFC fallback, GPLX OCR queue, VNeID seller onboarding, BR-01 rule engine
+  - name: Vehicles & Fleet
+    description: >-
+      PostGIS adaptive search & low-zoom clustering, P2P blur, fleet organizations, legal docs, calendar, preset
+      pricing, maintenance
+  - name: Pricing & Bookings
+    description: >-
+      2-layer All-in quotes, delivery fee calculator, 12-state Booking State Machine, contracts, insurance,
+      extend/early-return/SOS
+  - name: Payments & PSP
+    description: 2-step online PSP payment intents, VietQR, HMAC-verified IPN webhook, and dev sandbox trigger
+  - name: Media & Handover
+    description: WORM presigned photo/video uploads and 16+ point Check-in/Check-out with EV ΔSoC & fuel/km/late surcharges
+  - name: Communication & Post-Trip
+    description: >-
+      Moderated chat, virtual-number call, owner earnings/tax/holiday deposits, traffic fines center, disputes &
+      appeals, 7-day double-blind reviews
+  - name: SEO & Leads
+    description: Public Next.js SSR/ISR SEO catalog (districts, models, vehicles) and long-term rental lead form
+  - name: Admin
+    description: >-
+      Back-office queues, 12-state bookings, batch insurance issuance, ledger T+1 export, tax reports/certs,
+      disputes/Loss of Use, SOS/OVERDUE SOP, blacklist, feature flags, JIT PII reveal
+  - name: Guarantee & Trust Score
+    description: PCI SAQ-A Hosted 3DS2 Pre-auth, MIT consent, and Rule-based Trust Score v1 (BR-11)
+  - name: Multi-City & Growth
+    description: SGN/HAN city config, Voucher Engine (CM2 guard), 2-way Referral, Repeat-renter discount & Anti-Fraud Graph
+  - name: Fleet Mini-SaaS
+    description: Multi-branch fleet, 5-role RBAC, audit logs, staff GPS dispatch, P&L, DPA & Private Orders (BR-12)
+  - name: Offer & Micro-Claim
+    description: >-
+      Make an Offer (>=4d weekdays), Quick Micro-Claim 2-Step + Exclusion Matrix, Multi-car RtB, Chat AI/OCR, Fine
+      Support Pilot
+  - name: IoT GPS & Key Access
+    description: 4G GPS IotGateway, Theft Risk Engine L1–L4, Tier-1 Key-box PIN, Dev-only BLE Spike (BR-14)
+  - name: Admin V1.5 Governance
+    description: Unit Economics (Gate 1/2), Anti-Fraud Clusters, Trust Score Governance, Security GPS Desk
+paths:
+  /health:
+    get:
+      tags:
+        - System
+      summary: Service health and server UTC timestamp
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                  - service
+                  - serverTimestamp
+                  - environment
+                  - apiVersion
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: drivo-backend
+                  serverTimestamp:
+                    type: string
+                    format: date-time
+                  environment:
+                    type: string
+                    example: development
+                  apiVersion:
+                    type: string
+                    example: 1.0.0
+  /system-configs:
+    get:
+      tags:
+        - System
+      summary: Get public dynamic system configuration parameters (no hard-coded client values)
+      operationId: getPublicSystemConfigs
+      responses:
+        '200':
+          description: Dynamic system configuration map
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSystemConfigResponse'
+  /feature-flags:
+    get:
+      tags:
+        - System
+      summary: Get runtime feature flags and SPKI TLS certificate pin rotation config (Sprint 9)
+      operationId: getFeatureFlags
+      responses:
+        '200':
+          description: Active MVP feature flags and SPKI pinning configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureFlagsResponse'
+  /notifications:
+    get:
+      tags:
+        - System
+      summary: List dispatched 4-channel notifications (critical_security, booking, chat, promo)
+      operationId: listNotifications
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User notification history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotificationRecord'
+  /auth/otp/request:
+    post:
+      tags:
+        - Auth & Privacy
+      summary: Request SMS/Zalo OTP for login or registration
+      operationId: requestOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - phoneNumber
+              properties:
+                phoneNumber:
+                  type: string
+                  example: '+84901234567'
+                channel:
+                  type: string
+                  enum:
+                    - SMS
+                    - ZALO
+                  default: SMS
+      responses:
+        '201':
+          description: OTP challenge issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - challengeId
+                  - expiresInSeconds
+                properties:
+                  challengeId:
+                    type: string
+                  expiresInSeconds:
+                    type: integer
+  /auth/otp/verify:
+    post:
+      tags:
+        - Auth & Privacy
+      summary: Verify OTP and issue JWT access + rotatable refresh tokens
+      operationId: verifyOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - challengeId
+                - otpCode
+              properties:
+                challengeId:
+                  type: string
+                otpCode:
+                  type: string
+      responses:
+        '200':
+          description: Authenticated session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+  /auth/oauth:
+    post:
+      tags:
+        - Auth & Privacy
+      summary: Authenticate with Google Sign-In or Sign in with Apple (iOS App Store requirement)
+      operationId: authenticateOauth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - provider
+                - idToken
+              properties:
+                provider:
+                  type: string
+                  enum:
+                    - GOOGLE
+                    - APPLE
+                idToken:
+                  type: string
+                email:
+                  type: string
+                  nullable: true
+                fullName:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Authenticated session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+  /auth/refresh:
+    post:
+      tags:
+        - Auth & Privacy
+      summary: Rotate refresh token and issue fresh JWT access token (race-safe reuse detection)
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Rotated tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+  /auth/logout:
+    post:
+      tags:
+        - Auth & Privacy
+      summary: Revoke refresh token family and terminate session
+      operationId: logoutSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - revoked
+                properties:
+                  revoked:
+                    type: boolean
+  /users/me/consents:
+    get:
+      tags:
+        - Auth & Privacy
+      summary: List user 4-category granular consents (Law 91/2025 + ND 356/2025)
+      operationId: getMyConsents
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User consent records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserConsent'
+    put:
+      tags:
+        - Auth & Privacy
+      summary: Update granular consents (BASIC, BIOMETRIC, LOCATION, MARKETING) with immutable audit trail
+      operationId: updateMyConsents
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - consents
+              properties:
+                consents:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - category
+                      - granted
+                      - policyVersion
+                    properties:
+                      category:
+                        $ref: '#/components/schemas/ConsentCategory'
+                      granted:
+                        type: boolean
+                      policyVersion:
+                        type: string
+                        example: 2026-01
+      responses:
+        '200':
+          description: Updated consent records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserConsent'
+  /users/me/consents/audit:
+    get:
+      tags:
+        - Auth & Privacy
+      summary: List immutable consent grant/withdrawal audit history (Law 91/2025)
+      operationId: getMyConsentAudit
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Immutable consent audit entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConsentAuditRecord'
+  /users/me/bank-account:
+    put:
+      tags:
+        - Auth & Privacy
+      summary: Register or change primary bank account (100% eKYC name match, duplicate fraud check, 72h lock)
+      operationId: updatePrimaryBankAccount
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - bankCode
+                - accountNumber
+                - accountHolderName
+                - biometricReauthProof
+              properties:
+                bankCode:
+                  type: string
+                  example: VCB
+                accountNumber:
+                  type: string
+                accountHolderName:
+                  type: string
+                biometricReauthProof:
+                  type: string
+      responses:
+        '200':
+          description: Bank account saved with 72h payout lock if changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - maskedAccountNumber
+                  - accountHolderMatchedEkyc
+                  - payoutLockedUntil
+                properties:
+                  maskedAccountNumber:
+                    type: string
+                  accountHolderMatchedEkyc:
+                    type: boolean
+                  payoutLockedUntil:
+                    type: string
+                    format: date-time
+                    nullable: true
+  /users/me:
+    delete:
+      tags:
+        - Auth & Privacy
+      summary: Request in-app account deletion (blocks on active trip/dispute/negative balance; archives statutory records)
+      operationId: deleteMyAccount
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Account deletion outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                  - archivedStatutoryRecords
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ANONYMIZED
+                      - BLOCKED_ACTIVE_OBLIGATIONS
+                  archivedStatutoryRecords:
+                    type: boolean
+                  blockingReason:
+                    type: string
+                    nullable: true
+  /ekyc/verify-session:
+    post:
+      tags:
+        - eKYC & Eligibility
+      summary: Verify vendor NFC CCCD + Liveness token (supports non-NFC fallback with vehicle value cap)
+      operationId: verifyEkycSession
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEkycSessionRequest'
+      responses:
+        '200':
+          description: Session verified and metrics recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyEkycSessionResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /ekyc/metrics:
+    get:
+      tags:
+        - eKYC & Eligibility
+      summary: Get cumulative NFC eKYC first-attempt read success metrics
+      operationId: getEkycMetrics
+      responses:
+        '200':
+          description: Cumulative NFC eKYC telemetry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EkycMetricsResponse'
+  /ekyc/driver-licenses:
+    post:
+      tags:
+        - eKYC & Eligibility
+      summary: Submit driver license OCR payload into semi-manual 2h SLA review queue (BR-01)
+      operationId: submitDriverLicense
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitDriverLicenseRequest'
+      responses:
+        '201':
+          description: Driver license queued for review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverLicenseRecord'
+  /ekyc/vneid-seller:
+    post:
+      tags:
+        - eKYC & Eligibility
+      summary: Submit VNeID seller verification, Tax ID, and primary bank account (Law 122/2025 & ND 117/2025)
+      operationId: verifyVneidSeller
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - vneidSessionToken
+                - taxId
+                - bankCode
+                - bankAccountNumber
+                - bankAccountHolder
+              properties:
+                vneidSessionToken:
+                  type: string
+                taxId:
+                  type: string
+                bankCode:
+                  type: string
+                bankAccountNumber:
+                  type: string
+                bankAccountHolder:
+                  type: string
+      responses:
+        '200':
+          description: Seller onboarding submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ownerStatus
+                  - vneidVerified
+                  - duplicateBankFlagged
+                properties:
+                  ownerStatus:
+                    type: string
+                    enum:
+                      - PENDING_VNEID
+                      - PENDING_REVIEW
+                      - APPROVED
+                      - SUSPENDED
+                  vneidVerified:
+                    type: boolean
+                  duplicateBankFlagged:
+                    type: boolean
+  /vehicles:
+    post:
+      tags:
+        - Vehicles & Fleet
+      summary: Onboard a new vehicle with legal documents (PERSONAL/MORTGAGED/AUTHORIZED/CORPORATE)
+      operationId: createVehicle
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleRequest'
+      responses:
+        '201':
+          description: Vehicle submitted for approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminVehicleQueueItem'
+  /vehicles/search:
+    get:
+      tags:
+        - Vehicles & Fleet
+      summary: Adaptive-radius PostGIS search with low-zoom server clustering and P2P coordinate blur
+      operationId: searchVehicles
+      parameters:
+        - name: lat
+          in: query
+          schema:
+            type: number
+            format: double
+        - name: lng
+          in: query
+          schema:
+            type: number
+            format: double
+        - name: radiusMeters
+          in: query
+          schema:
+            type: integer
+            default: 5000
+        - name: zoom
+          in: query
+          schema:
+            type: number
+            format: double
+            default: 13
+        - name: startAt
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endAt
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: transmission
+          in: query
+          schema:
+            $ref: '#/components/schemas/TransmissionType'
+        - name: fuelType
+          in: query
+          schema:
+            $ref: '#/components/schemas/FuelType'
+        - name: seats
+          in: query
+          schema:
+            type: integer
+        - name: maxDailyPriceVnd
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: instantBookOnly
+          in: query
+          schema:
+            type: boolean
+        - name: cityCode
+          in: query
+          schema:
+            type: string
+            enum:
+              - SGN
+              - HAN
+        - name: minRangeKm
+          in: query
+          schema:
+            type: integer
+        - name: chargingPort
+          in: query
+          schema:
+            type: string
+            enum:
+              - CCS2
+              - TYPE2
+              - CHADEMO
+        - name: minBatteryKwh
+          in: query
+          schema:
+            type: number
+            format: double
+      responses:
+        '200':
+          description: Matching vehicles, applied adaptive radius, and low-zoom spatial clusters
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - clusters
+                  - total
+                  - appliedRadiusMeters
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VehicleSearchItem'
+                  clusters:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VehicleCluster'
+                  total:
+                    type: integer
+                  appliedRadiusMeters:
+                    type: integer
+  /vehicles/{vehicleId}:
+    get:
+      tags:
+        - Vehicles & Fleet
+      summary: Get vehicle detail with preset pricing, capped surcharges, and P2P privacy blur
+      operationId: getVehicleDetail
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Vehicle detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleDetailResponse'
+  /vehicles/{vehicleId}/eligibility:
+    get:
+      tags:
+        - Vehicles & Fleet
+      summary: Check BR-01 renter license & eKYC eligibility for a specific vehicle and return date
+      operationId: checkVehicleEligibility
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: expectedReturnAt
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: BR-01 eligibility decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LicenseEligibilityResult'
+  /vehicles/{vehicleId}/calendar:
+    get:
+      tags:
+        - Vehicles & Fleet
+      summary: Get Gantt vehicle calendar (bookings, buffer, off-platform blocks, Calendar Health)
+      operationId: getVehicleCalendar
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Vehicle Gantt schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleCalendarResponse'
+  /vehicles/{vehicleId}/calendar-blocks:
+    post:
+      tags:
+        - Vehicles & Fleet
+      summary: Create 2-tap off-platform calendar block for owner/fleet staff (BR-12)
+      operationId: createCalendarBlock
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - startAt
+                - endAt
+                - reason
+              properties:
+                startAt:
+                  type: string
+                  format: date-time
+                endAt:
+                  type: string
+                  format: date-time
+                reason:
+                  type: string
+                  enum:
+                    - OFF_PLATFORM_BOOKING
+                    - MAINTENANCE
+                    - OWNER_USE
+                note:
+                  type: string
+      responses:
+        '201':
+          description: Calendar block created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - vehicleId
+                  - startAt
+                  - endAt
+                  - reason
+                properties:
+                  id:
+                    type: string
+                  vehicleId:
+                    type: string
+                  startAt:
+                    type: string
+                    format: date-time
+                  endAt:
+                    type: string
+                    format: date-time
+                  reason:
+                    type: string
+  /vehicles/{vehicleId}/pricing-presets:
+    put:
+      tags:
+        - Vehicles & Fleet
+      summary: Configure weekday/weekend/holiday preset pricing within platform cap (FLEET_OWNER only)
+      operationId: updateVehiclePricingPresets
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PricingPresetRequest'
+      responses:
+        '200':
+          description: Preset pricing saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingPresetResponse'
+  /vehicles/{vehicleId}/damage-logs:
+    get:
+      tags:
+        - Vehicles & Fleet
+      summary: List cumulative damage logs for handover comparison (BR-06)
+      operationId: listVehicleDamageLogs
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cumulative damage logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - id
+                    - vehicleId
+                    - zoneCode
+                    - description
+                    - repaired
+                    - recordedAt
+                  properties:
+                    id:
+                      type: string
+                    vehicleId:
+                      type: string
+                    zoneCode:
+                      type: string
+                    description:
+                      type: string
+                    repaired:
+                      type: boolean
+                    recordedAt:
+                      type: string
+                      format: date-time
+  /owner/vehicles/{vehicleId}/maintenance:
+    get:
+      tags:
+        - Vehicles & Fleet
+      summary: Get periodic maintenance reminder status for a vehicle (Sprint 8)
+      operationId: getVehicleMaintenance
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Vehicle maintenance schedule and reminders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceReminderResponse'
+    post:
+      tags:
+        - Vehicles & Fleet
+      summary: Record vehicle maintenance event and recalculate next reminder
+      operationId: recordVehicleMaintenance
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - currentOdoKm
+                - servicedAt
+              properties:
+                currentOdoKm:
+                  type: integer
+                servicedAt:
+                  type: string
+                  format: date
+                note:
+                  type: string
+      responses:
+        '201':
+          description: Maintenance updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceReminderResponse'
+  /organizations:
+    post:
+      tags:
+        - Vehicles & Fleet
+      summary: Create Fleet Organization (FLEET_OWNER)
+      operationId: createOrganization
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+      responses:
+        '201':
+          description: Organization created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationResponse'
+  /organizations/{orgId}/members:
+    post:
+      tags:
+        - Vehicles & Fleet
+      summary: Invite FLEET_STAFF member (restricted to calendar & handover; blocked from finance/pricing/bank)
+      operationId: addOrganizationMember
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+                - role
+              properties:
+                userId:
+                  type: string
+                role:
+                  type: string
+                  enum:
+                    - FLEET_OWNER
+                    - FLEET_STAFF
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationResponse'
+  /pricing/quotes:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Compute server-side 2-layer All-in price waterfall and issue 15-minute price_quote_id
+      operationId: createPriceQuote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceQuoteRequest'
+      responses:
+        '201':
+          description: Server-computed price quote
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceQuoteResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /pricing/delivery-fee:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Calculate GPS-radius door-to-door delivery fee dynamically from system_configs (Sprint 8)
+      operationId: calculateDeliveryFee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - vehicleId
+                - targetLatitude
+                - targetLongitude
+              properties:
+                vehicleId:
+                  type: string
+                targetLatitude:
+                  type: number
+                  format: double
+                targetLongitude:
+                  type: number
+                  format: double
+      responses:
+        '200':
+          description: Delivery fee calculation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - deliverable
+                  - distanceKm
+                  - maxRadiusKm
+                  - deliveryFeeVnd
+                properties:
+                  deliverable:
+                    type: boolean
+                  distanceKm:
+                    type: number
+                    format: double
+                  maxRadiusKm:
+                    type: number
+                    format: double
+                  deliveryFeeVnd:
+                    type: integer
+                    format: int64
+  /bookings:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Create a booking in PENDING_PAYMENT with 15-min hold, Redis lock, and double-booking guard
+      operationId: createBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+      responses:
+        '201':
+          description: Booking created in PENDING_PAYMENT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+  /bookings/{bookingId}:
+    get:
+      tags:
+        - Pricing & Bookings
+      summary: Get booking detail, 12-state machine status, contract/insurance state, and audit log (anti-IDOR)
+      operationId: getBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Booking details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /bookings/{bookingId}/authorized-drivers:
+    get:
+      tags:
+        - Pricing & Bookings
+      summary: List authorized primary & secondary drivers for a booking
+      operationId: listAuthorizedDrivers
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Authorized drivers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuthorizedDriver'
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Add 1–2 verified secondary drivers (requires NFC eKYC + valid BR-01 GPLX)
+      operationId: addSecondaryDriver
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - driverUserId
+              properties:
+                driverUserId:
+                  type: string
+      responses:
+        '201':
+          description: Secondary driver added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedDriver'
+  /bookings/{bookingId}/approve:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Owner approves Request-to-Book booking (PENDING_APPROVAL -> CONFIRMED)
+      operationId: approveBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Booking confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+  /bookings/{bookingId}/reject:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Owner rejects Request-to-Book booking (PENDING_APPROVAL -> CANCELLED, 100% refund)
+      operationId: rejectBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Booking cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+  /bookings/{bookingId}/cancel:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Cancel booking applying BR-02 matrix, owner calendar block, replacement trigger & tax adjustment
+      operationId: cancelBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - cancelledBy
+                - reason
+              properties:
+                cancelledBy:
+                  type: string
+                  enum:
+                    - RENTER
+                    - OWNER
+                    - SYSTEM
+                reason:
+                  type: string
+                isHolidayBooking:
+                  type: boolean
+                  default: false
+                isNoShow:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Booking cancelled with refund/penalty calculation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelBookingResponse'
+  /bookings/{bookingId}/contract:
+    get:
+      tags:
+        - Pricing & Bookings
+      summary: Get Electronic Rental Contract (CA Law 2023) & addenda
+      operationId: getBookingContract
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Electronic contract payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElectronicContractResponse'
+  /bookings/{bookingId}/contract/sign:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Sign Electronic Rental Contract via CA OTP/e-signature
+      operationId: signBookingContract
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - signerRole
+                - otpCode
+              properties:
+                signerRole:
+                  type: string
+                  enum:
+                    - RENTER
+                    - OWNER
+                otpCode:
+                  type: string
+      responses:
+        '200':
+          description: Contract signed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElectronicContractResponse'
+  /bookings/{bookingId}/insurance:
+    get:
+      tags:
+        - Pricing & Bookings
+      summary: Get Trip Insurance Policy certificate (real-time API or Admin batch/manual fallback)
+      operationId: getBookingInsurance
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Trip insurance certificate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripInsurancePolicy'
+  /bookings/{bookingId}/extend:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Extend active trip (>=2h notice, checks overlap, computes extension charge, syncs insurance + addendum)
+      operationId: extendBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - newEndAt
+              properties:
+                newEndAt:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Trip extended with addendum & synced insurance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtendBookingResponse'
+  /bookings/{bookingId}/early-return:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Request early vehicle return and compute parameterized unused-day refund
+      operationId: earlyReturnBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - actualReturnAt
+              properties:
+                actualReturnAt:
+                  type: string
+                  format: date-time
+                notifiedAt:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Early return settlement estimate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EarlyReturnResponse'
+  /bookings/{bookingId}/sos:
+    post:
+      tags:
+        - Pricing & Bookings
+      summary: Trigger 24/7 SOS alert with foreground GPS coordinates (NO remote engine cut-off)
+      operationId: triggerBookingSos
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - incidentType
+                - latitude
+                - longitude
+              properties:
+                incidentType:
+                  type: string
+                  enum:
+                    - BREAKDOWN
+                    - MINOR_COLLISION
+                    - MAJOR_ACCIDENT
+                    - POLICE_IMPOUND
+                latitude:
+                  type: number
+                  format: double
+                longitude:
+                  type: number
+                  format: double
+                notes:
+                  type: string
+                sceneMediaIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: SOS alert created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SosAlertItem'
+  /bookings/{bookingId}/call-session:
+    post:
+      tags:
+        - Communication & Post-Trip
+      summary: Initiate masked virtual-number / in-app call (real phone hidden even post-payment per BR-09)
+      operationId: createVirtualCallSession
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Virtual call bridge details
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - sessionId
+                  - virtualNumber
+                  - expiresInSeconds
+                  - realPhoneHidden
+                properties:
+                  sessionId:
+                    type: string
+                  virtualNumber:
+                    type: string
+                  expiresInSeconds:
+                    type: integer
+                  realPhoneHidden:
+                    type: boolean
+                    enum:
+                      - true
+  /payments/intents:
+    post:
+      tags:
+        - Payments & PSP
+      summary: Create 2-step PSP payment intent (30% booking deposit or 70% + guarantee deposit, or 100% if <24h)
+      operationId: createPaymentIntent
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentIntentRequest'
+      responses:
+        '201':
+          description: Payment intent created with VietQR payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentIntentResponse'
+  /webhooks/psp/ipn:
+    post:
+      tags:
+        - Payments & PSP
+      summary: Server-to-server PSP IPN webhook (HMAC-SHA256 verified; sole trigger for payment confirmation)
+      operationId: handlePspIpn
+      security:
+        - PspHmacSignature: []
+      parameters:
+        - name: X-Drivo-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PspIpnPayload'
+      responses:
+        '200':
+          description: IPN accepted and processed idempotently
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PspIpnResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+  /payments/sandbox/trigger-ipn:
+    post:
+      tags:
+        - Payments & PSP
+      summary: Sandbox/dev-only helper to sign and dispatch a server-to-server IPN
+      operationId: triggerSandboxIpn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxTriggerIpnRequest'
+      responses:
+        '200':
+          description: Sandbox IPN processed via verified pipeline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PspIpnResponse'
+  /media/presigned-upload:
+    post:
+      tags:
+        - Media & Handover
+      summary: Issue S3/MinIO presigned upload URL for WORM evidence photo bucket
+      operationId: createPresignedUpload
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresignedUploadRequest'
+      responses:
+        '201':
+          description: Presigned upload metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignedUploadResponse'
+  /media/presigned-video-upload:
+    post:
+      tags:
+        - Media & Handover
+      summary: Issue WORM presigned upload URL for 30–60s watermarked handover video (Sprint 8)
+      operationId: createPresignedVideoUpload
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresignedVideoUploadRequest'
+      responses:
+        '201':
+          description: Presigned video upload metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignedUploadResponse'
+  /handovers:
+    post:
+      tags:
+        - Media & Handover
+      summary: Submit 16+ point Check-in or Check-out handover evidence and compute surcharges (BR-03/06/13)
+      operationId: submitHandover
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateHandoverRequest'
+      responses:
+        '201':
+          description: Handover recorded and booking transitioned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandoverResponse'
+  /bookings/{bookingId}/chat/messages:
+    get:
+      tags:
+        - Communication & Post-Trip
+      summary: List moderated chat messages for a booking
+      operationId: listChatMessages
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chat history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatMessageResponse'
+    post:
+      tags:
+        - Communication & Post-Trip
+      summary: Send structured chat message (server regex blocks phone numbers & social links per BR-09)
+      operationId: sendChatMessage
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageRequest'
+      responses:
+        '201':
+          description: Message accepted or blocked by moderation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageResponse'
+  /owner/earnings:
+    get:
+      tags:
+        - Communication & Post-Trip
+      summary: Get owner pending_earnings, reconciliation_balance, rolling reserves, and ND 117 tax withheld
+      operationId: getOwnerEarnings
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Owner earnings reconciliation summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerEarningsSummaryResponse'
+  /owner/holiday-deposits:
+    get:
+      tags:
+        - Communication & Post-Trip
+      summary: List owner Holiday Commitment Deposits held at TGTT (BR-02)
+      operationId: listOwnerHolidayDeposits
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Holiday deposits
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HolidayDepositItem'
+    post:
+      tags:
+        - Communication & Post-Trip
+      summary: Register Holiday Commitment Deposit at TGTT to unlock holiday calendar availability
+      operationId: createOwnerHolidayDeposit
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - holidayPeriodCode
+                - amountVnd
+              properties:
+                holidayPeriodCode:
+                  type: string
+                  example: TET-2027
+                amountVnd:
+                  type: integer
+                  format: int64
+      responses:
+        '201':
+          description: Holiday deposit posted to double-entry ledger
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HolidayDepositItem'
+  /owner/fines:
+    get:
+      tags:
+        - Communication & Post-Trip
+      summary: List traffic fine notices submitted by owner (BR-08)
+      operationId: listOwnerTrafficFines
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Owner traffic fine notices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrafficFineResponse'
+    post:
+      tags:
+        - Communication & Post-Trip
+      summary: Submit VNeTraffic/VNeID traffic fine notice and auto-match booking window [start_at, end_at]
+      operationId: createTrafficFineNotice
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTrafficFineRequest'
+      responses:
+        '201':
+          description: Traffic fine matched and CSGT explanation package generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrafficFineResponse'
+  /owner/fines/{fineId}/explanation-pack:
+    get:
+      tags:
+        - Communication & Post-Trip
+      summary: Get watermarked CSGT explanation dossier payload (>=12 months retention per BR-08)
+      operationId: getTrafficFineExplanationPack
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: fineId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: CSGT explanation PDF payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsgtExplanationPack'
+  /disputes/{disputeId}/appeal:
+    post:
+      tags:
+        - Communication & Post-Trip
+      summary: File 1-time dispute appeal within SLA window (BR-07)
+      operationId: appealDispute
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: disputeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - appealReason
+              properties:
+                appealReason:
+                  type: string
+                  minLength: 10
+                additionalMediaIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Appeal recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDisputeItem'
+  /bookings/{bookingId}/reviews:
+    get:
+      tags:
+        - Communication & Post-Trip
+      summary: Get booking reviews (7-day double-blind reveal; strictly NO auto 5-star per BR-10)
+      operationId: getBookingReviews
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Double-blind review state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingReviewsResponse'
+    post:
+      tags:
+        - Communication & Post-Trip
+      summary: Submit renter or owner review within 7-day window
+      operationId: submitBookingReview
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewRequest'
+      responses:
+        '201':
+          description: Review submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingReviewsResponse'
+  /seo/districts:
+    get:
+      tags:
+        - SEO & Leads
+      summary: Public TP.HCM district & airport SEO catalog for Next.js SSR/ISR (Sprint 9)
+      operationId: listSeoDistricts
+      responses:
+        '200':
+          description: SEO districts catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SeoDistrictItem'
+  /seo/models:
+    get:
+      tags:
+        - SEO & Leads
+      summary: Public popular self-drive model SEO catalog for Next.js SSR/ISR (Sprint 9)
+      operationId: listSeoModels
+      responses:
+        '200':
+          description: SEO vehicle models catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SeoModelItem'
+  /seo/vehicles:
+    get:
+      tags:
+        - SEO & Leads
+      summary: Public approved TP.HCM vehicles with 2-layer All-in display pricing for SEO
+      operationId: listSeoVehicles
+      parameters:
+        - name: district
+          in: query
+          schema:
+            type: string
+        - name: model
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Public SEO vehicle cards
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleSearchItem'
+  /leads/long-term-rental:
+    post:
+      tags:
+        - SEO & Leads
+      summary: Submit monthly/yearly long-term self-drive consultation lead (Sprint 9)
+      operationId: submitLongTermLead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LongTermLeadRequest'
+      responses:
+        '201':
+          description: Consultation lead recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LongTermLeadResponse'
+  /admin/system-configs:
+    get:
+      tags:
+        - Admin
+      summary: List all dynamic system_configs entries
+      operationId: adminListSystemConfigs
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Full list of dynamic configurations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SystemConfigItem'
+  /admin/system-configs/{key}:
+    put:
+      tags:
+        - Admin
+      summary: Update a dynamic system_configs parameter
+      operationId: adminUpdateSystemConfig
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - value
+              properties:
+                value: {}
+                description:
+                  type: string
+      responses:
+        '200':
+          description: Config updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemConfigItem'
+  /admin/feature-flags:
+    put:
+      tags:
+        - Admin
+      summary: Update MVP feature flags and SPKI certificate pin rotation config
+      operationId: adminUpdateFeatureFlags
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeatureFlagsResponse'
+      responses:
+        '200':
+          description: Feature flags updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureFlagsResponse'
+  /admin/ekyc:
+    get:
+      tags:
+        - Admin
+      summary: List semi-manual eKYC & GPLX verification queue (PII masked, SLA 2h, non-NFC & duplicate bank flags)
+      operationId: adminListEkycQueue
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Masked eKYC queue items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminEkycQueueItem'
+  /admin/ekyc/{verificationId}/decision:
+    post:
+      tags:
+        - Admin
+      summary: Approve or reject an eKYC / GPLX verification record
+      operationId: adminDecideEkyc
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: verificationId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - APPROVED
+                    - REJECTED
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminEkycQueueItem'
+  /admin/vehicles:
+    get:
+      tags:
+        - Admin
+      summary: List vehicle legal documents approval queue and auto-hide status
+      operationId: adminListVehicleQueue
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Vehicle approval queue
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminVehicleQueueItem'
+  /admin/vehicles/{vehicleId}/decision:
+    post:
+      tags:
+        - Admin
+      summary: Approve or reject a vehicle legal dossier
+      operationId: adminDecideVehicle
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - APPROVED
+                    - REJECTED
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Vehicle decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminVehicleQueueItem'
+  /admin/bookings:
+    get:
+      tags:
+        - Admin
+      summary: List all bookings with 12-state status, E-Contract, and Trip Insurance issuance state
+      operationId: adminListBookings
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Admin bookings inspector list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminBookingSummary'
+  /admin/insurance/batch-issue:
+    post:
+      tags:
+        - Admin
+      summary: Admin batch/manual Trip Insurance issuance fallback (Gate 0 safeguard per Risk R16)
+      operationId: adminBatchIssueInsurance
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - bookingIds
+                - insurerCode
+              properties:
+                bookingIds:
+                  type: array
+                  items:
+                    type: string
+                insurerCode:
+                  type: string
+                  example: MIC
+                batchReference:
+                  type: string
+      responses:
+        '200':
+          description: Issued trip insurance certificates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TripInsurancePolicy'
+  /admin/ledger/reconciliation:
+    get:
+      tags:
+        - Admin
+      summary: Get T+1 Double-Entry Ledger vs PSP statement reconciliation report
+      operationId: adminGetLedgerReconciliation
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Ledger reconciliation summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerReconciliationReport'
+  /admin/ledger/reconciliation/export:
+    get:
+      tags:
+        - Admin
+      summary: Export T+1 PSP ledger reconciliation in CSV or JSON
+      operationId: adminExportLedgerReconciliation
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - json
+              - csv
+            default: csv
+      responses:
+        '200':
+          description: Reconciliation export payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - format
+                  - filename
+                  - content
+                properties:
+                  format:
+                    type: string
+                  filename:
+                    type: string
+                  content:
+                    type: string
+  /admin/tax/reports:
+    get:
+      tags:
+        - Admin
+      summary: Get ND 117/2025 withholding tax report (GTGT + TNCN)
+      operationId: adminGetTaxReports
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Tax withholding summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxReportSummary'
+  /admin/tax/certificates/{ownerId}:
+    get:
+      tags:
+        - Admin
+      summary: Generate ND 117/2025 withholding tax certificate data for an owner
+      operationId: adminGetTaxCertificate
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: period
+          in: query
+          schema:
+            type: string
+            example: 2026-12
+      responses:
+        '200':
+          description: Owner withholding tax certificate data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxCertificate'
+  /admin/disputes:
+    get:
+      tags:
+        - Admin
+      summary: List disputes with side-by-side WORM evidence, Loss of Use, and appeal state
+      operationId: adminListDisputes
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dispute queue
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminDisputeItem'
+  /admin/disputes/{disputeId}/resolve:
+    post:
+      tags:
+        - Admin
+      summary: Resolve dispute with capped Loss of Use calculation and deposit allocation
+      operationId: adminResolveDispute
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: disputeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - awardedOwnerVnd
+                - resolutionNote
+              properties:
+                awardedOwnerVnd:
+                  type: integer
+                  format: int64
+                lossOfUseDays:
+                  type: integer
+                  default: 0
+                resolutionNote:
+                  type: string
+      responses:
+        '200':
+          description: Dispute resolved and booking settled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDisputeItem'
+  /admin/sos-alerts:
+    get:
+      tags:
+        - Admin
+      summary: List 24/7 SOS and OVERDUE escalation alerts (NO remote engine cut-off)
+      operationId: adminListSosAlerts
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Active SOS and overdue alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SosAlertItem'
+  /admin/bookings/{bookingId}/police-evidence-pack:
+    get:
+      tags:
+        - Admin
+      summary: Export Police Legal Evidence Pack for OVERDUE T+6h..24h SOP (BLHS Art. 174/175)
+      operationId: adminGetPoliceEvidencePack
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Legal evidence dossier for law enforcement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PoliceEvidencePack'
+  /admin/blacklist:
+    get:
+      tags:
+        - Admin
+      summary: List internal anti-fraud blacklist entries (duplicate banks, blocked users/devices)
+      operationId: adminListBlacklist
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Blacklist entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BlacklistEntry'
+    post:
+      tags:
+        - Admin
+      summary: Add user, bank account, or device fingerprint to internal anti-fraud blacklist
+      operationId: adminAddBlacklist
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - entityType
+                - entityValue
+                - reason
+              properties:
+                entityType:
+                  type: string
+                  enum:
+                    - USER
+                    - BANK_ACCOUNT
+                    - DEVICE_FINGERPRINT
+                    - PHONE
+                entityValue:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '201':
+          description: Blacklist entry created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlacklistEntry'
+  /admin/jobs/vehicle-docs-expiry-scan:
+    post:
+      tags:
+        - Admin
+      summary: Invoke daily vehicle inspection/TNDS expiry job (auto-hide + 30/15/7d reminders)
+      operationId: adminRunVehicleExpiryScan
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Expiry scan summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - scannedCount
+                  - autoHiddenVehicleIds
+                  - remindersEmitted
+                properties:
+                  scannedCount:
+                    type: integer
+                  autoHiddenVehicleIds:
+                    type: array
+                    items:
+                      type: string
+                  remindersEmitted:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        vehicleId:
+                          type: string
+                        documentType:
+                          type: string
+                        daysRemaining:
+                          type: integer
+  /admin/jobs/settlement-24h-scan:
+    post:
+      tags:
+        - Admin
+      summary: Invoke 24h settlement window job transitioning SETTLEMENT_WINDOW_24H -> COMPLETED
+      operationId: adminRunSettlement24hScan
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Settled bookings summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - settledBookingIds
+                properties:
+                  settledBookingIds:
+                    type: array
+                    items:
+                      type: string
+  /admin/jobs/overdue-sop-scan:
+    post:
+      tags:
+        - Admin
+      summary: Invoke OVERDUE SOP escalation scanner (T+30m -> T+2h OVERDUE -> T+6h..24h lock)
+      operationId: adminRunOverdueSopScan
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Escalation actions taken
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - remindedBookingIds
+                  - escalatedToOverdueIds
+                  - policeSopBookingIds
+                  - remoteEngineCutoffAllowed
+                properties:
+                  remindedBookingIds:
+                    type: array
+                    items:
+                      type: string
+                  escalatedToOverdueIds:
+                    type: array
+                    items:
+                      type: string
+                  policeSopBookingIds:
+                    type: array
+                    items:
+                      type: string
+                  remoteEngineCutoffAllowed:
+                    type: boolean
+                    enum:
+                      - false
+  /admin/pii-reveal:
+    post:
+      tags:
+        - Admin
+      summary: Just-In-Time (JIT) PII reveal with mandatory reason and immutable audit log (Law 91/2025)
+      operationId: adminRevealPii
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PiiRevealRequest'
+      responses:
+        '200':
+          description: Temporary JIT PII reveal payload and audit entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PiiRevealResponse'
+  /admin/pii-reveal/audit-logs:
+    get:
+      tags:
+        - Admin
+      summary: List immutable JIT PII reveal audit logs
+      operationId: adminListPiiAuditLogs
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Immutable PII access logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PiiRevealAuditLog'
+  /guarantees/options:
+    get:
+      tags:
+        - Guarantee & Trust Score
+      summary: Get dynamic guarantee options (TGTT transfer vs Card Pre-auth 3M-10M <=7d) by vehicle & Trust Score
+      operationId: getGuaranteeOptions
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: rentalDays
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Guarantee options computed dynamically from system_configs & Trust Score
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuaranteeOptionsResponse'
+  /guarantees/preauth/sessions:
+    post:
+      tags:
+        - Guarantee & Trust Score
+      summary: Create PCI DSS SAQ-A Hosted 3DS2 Pre-auth session (rejects raw PAN/CVV; hold <= 7d; forbidden for 30d fine hold)
+      operationId: createPreauthSession
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePreauthSessionRequest'
+      responses:
+        '201':
+          description: Hosted 3DS2 session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreauthSessionResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /guarantees/preauth/{preauthId}:
+    get:
+      tags:
+        - Guarantee & Trust Score
+      summary: Get Pre-auth hold status and 7-day expiry countdown
+      operationId: getPreauthSession
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: preauthId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Pre-auth state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreauthSessionResponse'
+  /guarantees/preauth/{preauthId}/capture:
+    post:
+      tags:
+        - Guarantee & Trust Score
+      summary: Capture authorized Pre-auth hold for verified post-trip damages/surcharges
+      operationId: capturePreauthHold
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: preauthId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - captureAmountVnd
+                - reason
+              properties:
+                captureAmountVnd:
+                  type: integer
+                  format: int64
+                reason:
+                  type: string
+                purpose:
+                  type: string
+                  enum:
+                    - DAMAGE_SURCHARGE
+                    - MICRO_CLAIM
+                    - TRAFFIC_FINE_30D
+      responses:
+        '200':
+          description: Pre-auth captured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreauthSessionResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /guarantees/preauth/{preauthId}/void:
+    post:
+      tags:
+        - Guarantee & Trust Score
+      summary: Void/release Pre-auth hold back to renter credit card limit
+      operationId: voidPreauthHold
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: preauthId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Pre-auth voided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreauthSessionResponse'
+  /webhooks/psp/preauth-ipn:
+    post:
+      tags:
+        - Guarantee & Trust Score
+      summary: HMAC-SHA256 verified PSP IPN webhook for Pre-auth authorization/capture/release (idempotent)
+      operationId: handlePreauthIpn
+      security:
+        - PspHmacSignature: []
+      parameters:
+        - name: X-Drivo-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreauthIpnPayload'
+      responses:
+        '200':
+          description: Pre-auth IPN processed idempotently
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreauthIpnResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+  /guarantees/mit-consents:
+    post:
+      tags:
+        - Guarantee & Trust Score
+      summary: Record explicit separate Card-on-file & MIT consent (signature + timestamp)
+      operationId: createMitConsent
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMitConsentRequest'
+      responses:
+        '201':
+          description: MIT consent saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MitConsentRecord'
+  /guarantees/mit-charges:
+    post:
+      tags:
+        - Guarantee & Trust Score
+      summary: Execute Merchant-Initiated Transaction (MIT) requiring valid mit_consent_id
+      operationId: executeMitCharge
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMitChargeRequest'
+      responses:
+        '201':
+          description: MIT charge executed and posted to ledger
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MitChargeResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /trust-score/me:
+    get:
+      tags:
+        - Guarantee & Trust Score
+      summary: >-
+        Get user Rule-based Trust Score v1 profile (Tier S/A/B/C, SHADOW vs LIVE mode, transparent criteria, zero
+        BHXH/CIC)
+      operationId: getMyTrustScore
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Trust Score profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrustScoreProfile'
+  /trust-score/appeals:
+    post:
+      tags:
+        - Guarantee & Trust Score
+      summary: Submit Law 91/2025 human review appeal for Trust Score tier
+      operationId: submitTrustScoreAppeal
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+      responses:
+        '201':
+          description: Trust Score appeal recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrustScoreAppeal'
+  /vehicles/{vehicleId}/deposit-policy:
+    put:
+      tags:
+        - Guarantee & Trust Score
+      summary: Configure owner vehicle zero-deposit opt-in (requires active GPS) & custom deposit floor (can only tighten)
+      operationId: updateVehicleDepositPolicy
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - allowZeroDepositOptIn
+              properties:
+                allowZeroDepositOptIn:
+                  type: boolean
+                customMinDepositVnd:
+                  type: integer
+                  format: int64
+                  nullable: true
+      responses:
+        '200':
+          description: Deposit policy updated
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /cities:
+    get:
+      tags:
+        - Multi-City & Growth
+      summary: List configured operational cities (SGN TP.HCM, HAN Hà Nội) with dynamic Gate 1 status & caps
+      operationId: listOperationalCities
+      responses:
+        '200':
+          description: Cities configuration list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CityConfigItem'
+  /ekyc/web-handoff:
+    post:
+      tags:
+        - eKYC & Eligibility
+      summary: Create Web-to-App NFC eKYC QR handoff session (drivo://ekyc?webSession=...)
+      operationId: createWebEkycHandoff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+              properties:
+                userId:
+                  type: string
+                vehicleId:
+                  type: string
+      responses:
+        '201':
+          description: Web eKYC handoff session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebEkycHandoffSession'
+  /ekyc/web-handoff/{sessionId}:
+    get:
+      tags:
+        - eKYC & Eligibility
+      summary: Poll Web-to-App NFC eKYC handoff verification status
+      operationId: getWebEkycHandoff
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Handoff status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebEkycHandoffSession'
+  /growth/vouchers:
+    get:
+      tags:
+        - Multi-City & Growth
+      summary: List active vouchers in "Kho ưu đãi / Mã giảm giá" (gated by flag_gate1_voucher_referral_scale)
+      operationId: listVouchers
+      parameters:
+        - name: cityCode
+          in: query
+          schema:
+            type: string
+            enum:
+              - SGN
+              - HAN
+      responses:
+        '200':
+          description: Available vouchers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VoucherItem'
+  /growth/vouchers/validate:
+    post:
+      tags:
+        - Multi-City & Growth
+      summary: Validate & apply multi-condition Voucher with CM2 Guard and real-time Anti-Fraud Relationship Graph check
+      operationId: validateVoucher
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateVoucherRequest'
+      responses:
+        '200':
+          description: Voucher validation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateVoucherResponse'
+  /growth/referrals/me:
+    get:
+      tags:
+        - Multi-City & Growth
+      summary: Get 2-way referral code, deep link & pending/released referral rewards (unlocks at COMPLETED + X days)
+      operationId: getMyReferrals
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Referral summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralSummaryResponse'
+  /growth/referrals/redeem:
+    post:
+      tags:
+        - Multi-City & Growth
+      summary: Redeem 2-way referral code with Anti-Fraud self-dealing check
+      operationId: redeemReferralCode
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemReferralRequest'
+      responses:
+        '201':
+          description: Referral recorded (pending COMPLETED + X days)
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /growth/repeat-discount:
+    get:
+      tags:
+        - Multi-City & Growth
+      summary: Calculate repeat-renter platform fee discount (boosted for same owner)
+      operationId: getRepeatRenterDiscount
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: ownerId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: rentalBaseVnd
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Repeat-renter discount preview
+  /fleet/{orgId}/branches:
+    get:
+      tags:
+        - Fleet Mini-SaaS
+      summary: List fleet branches & 5-role RBAC members
+      operationId: listFleetBranches
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Fleet branches and members
+    post:
+      tags:
+        - Fleet Mini-SaaS
+      summary: Create fleet branch (OWNER or BRANCH_MANAGER)
+      operationId: createFleetBranch
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - cityCode
+                - address
+              properties:
+                name:
+                  type: string
+                cityCode:
+                  type: string
+                  enum:
+                    - SGN
+                    - HAN
+                address:
+                  type: string
+      responses:
+        '201':
+          description: Branch created
+  /fleet/{orgId}/rbac-members:
+    post:
+      tags:
+        - Fleet Mini-SaaS
+      summary: Assign 5-role RBAC member (OWNER, BRANCH_MANAGER, DISPATCHER, HANDOVER_STAFF, ACCOUNTANT) + audit log
+      operationId: assignFleetRbacMember
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+                - role
+              properties:
+                userId:
+                  type: string
+                branchId:
+                  type: string
+                  nullable: true
+                role:
+                  type: string
+                  enum:
+                    - OWNER
+                    - BRANCH_MANAGER
+                    - DISPATCHER
+                    - HANDOVER_STAFF
+                    - ACCOUNTANT
+      responses:
+        '201':
+          description: RBAC member assigned
+  /fleet/{orgId}/audit-logs:
+    get:
+      tags:
+        - Fleet Mini-SaaS
+      summary: List immutable fleet_audit_logs for organization
+      operationId: listFleetAuditLogs
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Immutable fleet audit logs
+  /fleet/{orgId}/assignments:
+    get:
+      tags:
+        - Fleet Mini-SaaS
+      summary: List staff shift & handover task assignments
+      operationId: listStaffAssignments
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Staff assignments
+    post:
+      tags:
+        - Fleet Mini-SaaS
+      summary: Dispatch delivery/handover task to staff
+      operationId: createStaffAssignment
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - staffUserId
+                - vehicleId
+                - taskType
+                - scheduledAt
+              properties:
+                staffUserId:
+                  type: string
+                vehicleId:
+                  type: string
+                bookingId:
+                  type: string
+                  nullable: true
+                taskType:
+                  type: string
+                  enum:
+                    - DELIVERY_CHECKIN
+                    - PICKUP_CHECKOUT
+                    - MAINTENANCE_MOVE
+                scheduledAt:
+                  type: string
+                  format: date-time
+      responses:
+        '201':
+          description: Assignment created
+  /fleet/assignments/{assignmentId}/checkin-gps:
+    post:
+      tags:
+        - Fleet Mini-SaaS
+      summary: Record staff foreground GPS check-in on task accept or handover completion
+      operationId: recordStaffAssignmentGps
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - stage
+                - latitude
+                - longitude
+              properties:
+                stage:
+                  type: string
+                  enum:
+                    - ACCEPTED
+                    - COMPLETED
+                latitude:
+                  type: number
+                  format: double
+                longitude:
+                  type: number
+                  format: double
+      responses:
+        '200':
+          description: Foreground GPS checkpoint logged
+  /fleet/{orgId}/pnl:
+    get:
+      tags:
+        - Fleet Mini-SaaS
+      summary: >-
+        Get Per-Vehicle P&L report (on/off-platform revenue, commission, ND 117 tax, maintenance -> utilization & net
+        profit)
+      operationId: getFleetVehiclePnl
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: period
+          in: query
+          schema:
+            type: string
+            example: 2026-12
+      responses:
+        '200':
+          description: Per-vehicle P&L report
+  /fleet/{orgId}/dpa/sign:
+    post:
+      tags:
+        - Fleet Mini-SaaS
+      summary: Sign electronic Data Processing Agreement (Law 91/2025) required for Private-Customer Orders
+      operationId: signFleetDpa
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - dpaVersion
+                - signerFullName
+                - otpCode
+              properties:
+                dpaVersion:
+                  type: string
+                  example: DPA-2026-V1.5
+                signerFullName:
+                  type: string
+                otpCode:
+                  type: string
+      responses:
+        '200':
+          description: DPA signed
+  /fleet/{orgId}/private-orders:
+    post:
+      tags:
+        - Fleet Mini-SaaS
+      summary: Create off-platform Private-Customer Order (strictly gated behind signed DPA + customer Law 91/2025 consent)
+      operationId: createFleetPrivateOrder
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - vehicleId
+                - customerName
+                - customerPhone
+                - customerDataConsentGranted
+                - startAt
+                - endAt
+                - totalRevenueVnd
+              properties:
+                vehicleId:
+                  type: string
+                customerName:
+                  type: string
+                customerPhone:
+                  type: string
+                customerDataConsentGranted:
+                  type: boolean
+                startAt:
+                  type: string
+                  format: date-time
+                endAt:
+                  type: string
+                  format: date-time
+                totalRevenueVnd:
+                  type: integer
+                  format: int64
+      responses:
+        '201':
+          description: Private order logged & SaaS fee computed
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /offers:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Submit Make an Offer (allowed ONLY >= 4 days & weekdays; hidden floor & auto-accept check)
+      operationId: createOffer
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOfferRequest'
+      responses:
+        '201':
+          description: Offer processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferRecord'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /offers/{offerId}/respond:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Owner/Renter responds to Offer (ACCEPT / COUNTER / REJECT) -> ACCEPTED issues fresh All-in price_quote_id
+      operationId: respondOffer
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - action
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - ACCEPT
+                    - COUNTER
+                    - REJECT
+                counterDailyRateVnd:
+                  type: integer
+                  format: int64
+                biometricReauthProof:
+                  type: string
+      responses:
+        '200':
+          description: Offer updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferRecord'
+  /micro-claims:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Submit Quick Micro-Claim (< 2M VND) with Exclusion Matrix check (escalates to Insurance/Dispute if excluded)
+      operationId: createMicroClaim
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMicroClaimRequest'
+      responses:
+        '201':
+          description: Micro-Claim created or escalated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MicroClaimRecord'
+  /micro-claims/{claimId}/respond:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Renter chooses Step 1 (instant fixed settlement) OR Step 2 (hold <= 2M VND for 72h pending garage invoice)
+      operationId: respondMicroClaim
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - stepChoice
+                - biometricReauthProof
+              properties:
+                stepChoice:
+                  type: string
+                  enum:
+                    - STEP1_INSTANT_SETTLE
+                    - STEP2_HOLD_72H_GARAGE
+                biometricReauthProof:
+                  type: string
+      responses:
+        '200':
+          description: Micro-Claim step executed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MicroClaimRecord'
+  /micro-claims/{claimId}/garage-invoice:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Submit official garage invoice within 72h hold to auto-settle up to 2M VND cap
+      operationId: settleMicroClaimGarageInvoice
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - garageInvoiceAmountVnd
+                - invoiceMediaId
+              properties:
+                garageInvoiceAmountVnd:
+                  type: integer
+                  format: int64
+                invoiceMediaId:
+                  type: string
+      responses:
+        '200':
+          description: Settled from 72h hold
+  /bookings/multi-rtb:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Create Multi-Car Request-to-Book batch (<= 3 vehicles; 1st owner approval atomically cancels losing requests)
+      operationId: createMultiCarRtb
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMultiRtbRequest'
+      responses:
+        '201':
+          description: Multi-car RtB group created
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /bookings/multi-rtb/{groupId}/approve/{bookingId}:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Atomically approve winning RtB booking and immediately cancel the other requests in the group
+      operationId: approveMultiRtbBooking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Winner confirmed and losers atomically cancelled
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+  /pricing/packages:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Quote V1.5 12h staffed-fleet package (requires CM1 > 0; rejects 4h/8h) or Simple Monthly rental
+      operationId: quoteV15Package
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuotePackageRequest'
+      responses:
+        '200':
+          description: Package quote
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /bookings/{bookingId}/chat/moderate-attachment:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: AI/OCR image moderation checking QR/barcode & phone numbers before chat delivery
+      operationId: moderateChatAttachment
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - extractedOcrText
+                - containsQrCode
+              properties:
+                extractedOcrText:
+                  type: string
+                containsQrCode:
+                  type: boolean
+                qrPayloadSample:
+                  type: string
+      responses:
+        '200':
+          description: Attachment moderation decision
+  /fines/support-pilot/claim:
+    post:
+      tags:
+        - Offer & Micro-Claim
+      summary: Submit Fine Support Pilot claim (BR-08; monitors loss_ratio & auto-trips Circuit Breaker OFF at > 80%)
+      operationId: submitFineSupportClaim
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fineId
+                - requestedSupportVnd
+              properties:
+                fineId:
+                  type: string
+                requestedSupportVnd:
+                  type: integer
+                  format: int64
+                ocrPlateSuggestion:
+                  type: string
+                ocrViolationAtSuggestion:
+                  type: string
+                  format: date-time
+      responses:
+        '201':
+          description: Support claim evaluated & circuit breaker checked
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /admin/jobs/disputes-sla-scan:
+    post:
+      tags:
+        - Admin V1.5 Governance
+      summary: Execute Automated Dispute Center per-stage SLA transitions & auto-execute deposit/pre-auth on expiry
+      operationId: runDisputesSlaScan
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dispute SLA scan results
+  /iot/telemetry:
+    post:
+      tags:
+        - IoT GPS & Key Access
+      summary: Ingest 4G GPS hardware telemetry packet -> compute Theft Risk Score & SOP L1-L4 (ZERO remote engine cut-off)
+      operationId: ingestGpsTelemetry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GpsTelemetryPacket'
+      responses:
+        '200':
+          description: Telemetry processed & risk scored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TheftRiskEvaluation'
+  /bookings/{bookingId}/gps-tracking:
+    get:
+      tags:
+        - IoT GPS & Key Access
+      summary: Owner GPS tracking (enforces 15-30m coarse interval when < L3; realtime ONLY when >= L3)
+      operationId: getOwnerGpsTracking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Privacy-governed GPS tracking payload
+  /bookings/{bookingId}/gps-false-alarm-response:
+    post:
+      tags:
+        - IoT GPS & Key Access
+      summary: 1-tap Renter false-alarm suppression ("Xe đang đỗ tầng hầm" / "Đang rửa xe/bảo dưỡng")
+      operationId: submitGpsFalseAlarmResponse
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reasonCode
+              properties:
+                reasonCode:
+                  type: string
+                  enum:
+                    - UNDERGROUND_BASEMENT
+                    - CAR_WASH_MAINTENANCE
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Alert downgraded and false-alarm telemetry logged
+  /key-access/tier1/pin:
+    post:
+      tags:
+        - IoT GPS & Key Access
+      summary: >-
+        Issue time-boxed one-time Tier-1 Smart Key-box PIN (requires 100% payment + contract + 16+ pt Check-in +
+        biometric)
+      operationId: issueTier1KeyboxPin
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - bookingId
+                - biometricReauthProof
+              properties:
+                bookingId:
+                  type: string
+                biometricReauthProof:
+                  type: string
+      responses:
+        '201':
+          description: One-time PIN issued
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /dev/ble-spike/offline-token:
+    post:
+      tags:
+        - IoT GPS & Key Access
+      summary: 'DEV-ONLY V2.0 BLE Spike: issue Ed25519 signed offline token (booking + device + vehicle + [start, end])'
+      operationId: issueDevBleOfflineToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - bookingId
+                - deviceId
+                - vehicleId
+                - clientPublicKeyHex
+              properties:
+                bookingId:
+                  type: string
+                deviceId:
+                  type: string
+                vehicleId:
+                  type: string
+                clientPublicKeyHex:
+                  type: string
+      responses:
+        '201':
+          description: Signed Ed25519 offline BLE token
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /dev/ble-spike/challenge-verify:
+    post:
+      tags:
+        - IoT GPS & Key Access
+      summary: 'DEV-ONLY V2.0 BLE Spike: verify signed challenge-response payload'
+      operationId: verifyDevBleChallenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tokenId
+                - challengeNonce
+                - signatureHex
+              properties:
+                tokenId:
+                  type: string
+                challengeNonce:
+                  type: string
+                signatureHex:
+                  type: string
+      responses:
+        '200':
+          description: Challenge verification result
+  /admin/unit-economics:
+    get:
+      tags:
+        - Admin V1.5 Governance
+      summary: >-
+        Gate 1 & Gate 2 realtime Unit Economics dashboard (GMV, CM1%, CM2, loss_ratio, promo_fraud_rate,
+        gps_l3_false_alarm_rate by SGN/HAN)
+      operationId: adminGetUnitEconomics
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Unit economics report
+  /admin/antifraud/clusters:
+    get:
+      tags:
+        - Admin V1.5 Governance
+      summary: List detected Anti-Fraud self-dealing clusters (shared device, IP, bank/card hash, circular pairs)
+      operationId: adminListAntiFraudClusters
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Anti-fraud cluster alerts
+  /admin/antifraud/referrals/{referralId}/clawback:
+    post:
+      tags:
+        - Admin V1.5 Governance
+      summary: Clawback fraudulent referral reward
+      operationId: adminClawbackReferral
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: referralId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Referral clawed back
+  /admin/trust-score/governance:
+    get:
+      tags:
+        - Admin V1.5 Governance
+      summary: Get Trust Score SHADOW_MODE vs LIVE_MODE readiness (>= 90d data) and pending human review appeals
+      operationId: adminGetTrustScoreGovernance
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Trust Score governance overview
+  /admin/trust-score/mode:
+    put:
+      tags:
+        - Admin V1.5 Governance
+      summary: Switch Trust Score between SHADOW_MODE and LIVE_MODE (enforces >= 90 operating days or explicit override)
+      operationId: adminSetTrustScoreMode
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - mode
+              properties:
+                mode:
+                  type: string
+                  enum:
+                    - SHADOW_MODE
+                    - LIVE_MODE
+                operatingDaysVerified:
+                  type: integer
+      responses:
+        '200':
+          description: Trust Score mode updated
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /admin/trust-score/appeals/{appealId}/decide:
+    post:
+      tags:
+        - Admin V1.5 Governance
+      summary: Decide Law 91/2025 Trust Score human review appeal
+      operationId: adminDecideTrustAppeal
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: appealId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - APPROVED
+                    - REJECTED
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Appeal decided
+  /admin/security-gps/alerts:
+    get:
+      tags:
+        - Admin V1.5 Governance
+      summary: Realtime Fleet GPS Security Desk alerts (L1-L4, false-alarm suppression log, remoteEngineCutoffAllowed=false)
+      operationId: adminListSecurityGpsAlerts
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: GPS security alerts & metrics
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    PspHmacSignature:
+      type: apiKey
+      in: header
+      name: X-Drivo-Signature
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    ErrorResponse:
+      description: Structured API error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - timestamp
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
+    BookingStatus:
+      type: string
+      enum:
+        - PENDING_PAYMENT
+        - PENDING_APPROVAL
+        - CONFIRMED
+        - AWAITING_FINAL_PAYMENT
+        - READY_FOR_HANDOVER
+        - IN_PROGRESS
+        - OVERDUE
+        - ACCIDENT_IMPOUNDED
+        - SETTLEMENT_WINDOW_24H
+        - DISPUTED
+        - COMPLETED
+        - CANCELLED
+    LicenseClass:
+      type: string
+      enum:
+        - B
+        - C1
+        - C
+        - D1
+        - D2
+        - D
+        - B1_AT
+        - B2
+        - LEGACY_C
+        - LEGACY_D
+        - LEGACY_E
+    TransmissionType:
+      type: string
+      enum:
+        - AT
+        - MT
+    FuelType:
+      type: string
+      enum:
+        - GASOLINE
+        - DIESEL
+        - HYBRID
+        - EV
+    VehicleSegment:
+      type: string
+      enum:
+        - STANDARD
+        - LUXURY
+    ConsentCategory:
+      type: string
+      enum:
+        - BASIC
+        - BIOMETRIC
+        - LOCATION
+        - SCORING
+        - MARKETING
+    FeatureFlagsResponse:
+      type: object
+      required:
+        - flags
+        - spkiPins
+        - updatedAt
+      properties:
+        flags:
+          type: object
+          additionalProperties:
+            type: boolean
+        spkiPins:
+          type: object
+          required:
+            - primarySha256
+            - backupSha256
+            - rotatedAt
+          properties:
+            primarySha256:
+              type: string
+            backupSha256:
+              type: string
+            rotatedAt:
+              type: string
+              format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NotificationRecord:
+      type: object
+      required:
+        - id
+        - userId
+        - channel
+        - title
+        - body
+        - createdAt
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        channel:
+          type: string
+          enum:
+            - critical_security
+            - booking
+            - chat
+            - promo
+        title:
+          type: string
+        body:
+          type: string
+        targetRole:
+          type: string
+          enum:
+            - RENTER
+            - OWNER
+        createdAt:
+          type: string
+          format: date-time
+    UserConsent:
+      type: object
+      required:
+        - id
+        - userId
+        - category
+        - granted
+        - policyVersion
+        - updatedAt
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        category:
+          $ref: '#/components/schemas/ConsentCategory'
+        granted:
+          type: boolean
+        policyVersion:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    ConsentAuditRecord:
+      type: object
+      required:
+        - auditId
+        - userId
+        - category
+        - previousGranted
+        - newGranted
+        - policyVersion
+        - changedAt
+      properties:
+        auditId:
+          type: string
+        userId:
+          type: string
+        category:
+          $ref: '#/components/schemas/ConsentCategory'
+        previousGranted:
+          type: boolean
+          nullable: true
+        newGranted:
+          type: boolean
+        policyVersion:
+          type: string
+        changedAt:
+          type: string
+          format: date-time
+    AuthSessionResponse:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - expiresInSeconds
+        - user
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresInSeconds:
+          type: integer
+        user:
+          type: object
+          required:
+            - id
+            - roles
+            - kycLevel
+            - ownerStatus
+          properties:
+            id:
+              type: string
+            roles:
+              type: array
+              items:
+                type: string
+                enum:
+                  - RENTER
+                  - OWNER
+                  - FLEET_STAFF
+                  - ADMIN
+            kycLevel:
+              type: string
+              enum:
+                - NONE
+                - OCR
+                - NFC_VERIFIED
+            ownerStatus:
+              type: string
+              enum:
+                - NOT_REGISTERED
+                - PENDING_VNEID
+                - PENDING_REVIEW
+                - APPROVED
+                - SUSPENDED
+    SystemConfigItem:
+      type: object
+      required:
+        - key
+        - value
+        - valueType
+        - category
+        - description
+        - updatedAt
+      properties:
+        key:
+          type: string
+        value: {}
+        valueType:
+          type: string
+          enum:
+            - NUMBER
+            - INTEGER
+            - BOOLEAN
+            - STRING
+            - JSON
+        category:
+          type: string
+          enum:
+            - TAX
+            - PRICING
+            - RESERVE
+            - CANCELLATION
+            - SURCHARGE
+            - ELIGIBILITY
+            - TTL
+            - EV
+            - FINES
+        description:
+          type: string
+        isPublic:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    PublicSystemConfigResponse:
+      type: object
+      required:
+        - version
+        - updatedAt
+        - configs
+      properties:
+        version:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        configs:
+          type: object
+          additionalProperties: true
+    VerifyEkycSessionRequest:
+      type: object
+      required:
+        - vendorSessionToken
+        - attemptNumber
+        - hardwareHasNfc
+      properties:
+        vendorSessionToken:
+          type: string
+        attemptNumber:
+          type: integer
+          minimum: 1
+        hardwareHasNfc:
+          type: boolean
+        deviceModel:
+          type: string
+        livenessScore:
+          type: number
+          format: double
+        chipMaskedId:
+          type: string
+    VerifyEkycSessionResponse:
+      type: object
+      required:
+        - verificationId
+        - verified
+        - kycLevel
+        - firstAttemptSuccess
+        - fallbackRequired
+        - enhancedReviewRequired
+        - livenessPassed
+        - serverTimestamp
+      properties:
+        verificationId:
+          type: string
+        verified:
+          type: boolean
+        kycLevel:
+          type: string
+          enum:
+            - NONE
+            - OCR
+            - NFC_VERIFIED
+        firstAttemptSuccess:
+          type: boolean
+        fallbackRequired:
+          type: boolean
+        enhancedReviewRequired:
+          type: boolean
+        vehicleValueCapVnd:
+          type: integer
+          format: int64
+          nullable: true
+        fallbackInstruction:
+          type: string
+          nullable: true
+        livenessPassed:
+          type: boolean
+        maskedCccd:
+          type: string
+          nullable: true
+        serverTimestamp:
+          type: string
+          format: date-time
+    EkycMetricsResponse:
+      type: object
+      required:
+        - totalSessions
+        - firstAttemptSuccessCount
+        - firstAttemptSuccessRate
+        - targetRate
+        - meetsPocTarget
+      properties:
+        totalSessions:
+          type: integer
+        firstAttemptSuccessCount:
+          type: integer
+        firstAttemptSuccessRate:
+          type: number
+          format: double
+        targetRate:
+          type: number
+          format: double
+        meetsPocTarget:
+          type: boolean
+    SubmitDriverLicenseRequest:
+      type: object
+      required:
+        - licenseNumber
+        - licenseClass
+        - isAutomaticOnly
+        - issuedAt
+        - expiresAt
+        - holderBirthDate
+      properties:
+        licenseNumber:
+          type: string
+        licenseClass:
+          $ref: '#/components/schemas/LicenseClass'
+        isAutomaticOnly:
+          type: boolean
+        issuedAt:
+          type: string
+          format: date
+        expiresAt:
+          type: string
+          format: date
+        holderBirthDate:
+          type: string
+          format: date
+    DriverLicenseRecord:
+      type: object
+      required:
+        - id
+        - maskedLicenseNumber
+        - licenseClass
+        - isAutomaticOnly
+        - issuedAt
+        - expiresAt
+        - status
+        - reviewSlaDeadlineAt
+      properties:
+        id:
+          type: string
+        maskedLicenseNumber:
+          type: string
+        licenseClass:
+          $ref: '#/components/schemas/LicenseClass'
+        isAutomaticOnly:
+          type: boolean
+        issuedAt:
+          type: string
+          format: date
+        expiresAt:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+            - PENDING_MANUAL_REVIEW
+            - VERIFIED
+            - REJECTED
+        reviewSlaDeadlineAt:
+          type: string
+          format: date-time
+    LicenseEligibilityResult:
+      type: object
+      required:
+        - eligible
+        - reasons
+      properties:
+        eligible:
+          type: boolean
+        reasons:
+          type: array
+          items:
+            type: object
+            required:
+              - code
+              - message
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+    CreateVehicleRequest:
+      type: object
+      required:
+        - title
+        - licensePlate
+        - transmission
+        - fuelType
+        - seats
+        - segment
+        - dailyBaseRateVnd
+        - exactLatitude
+        - exactLongitude
+        - ownershipType
+        - registrationDocRef
+        - inspectionExpiresAt
+        - tndsInsuranceExpiresAt
+      properties:
+        title:
+          type: string
+        licensePlate:
+          type: string
+        transmission:
+          $ref: '#/components/schemas/TransmissionType'
+        fuelType:
+          $ref: '#/components/schemas/FuelType'
+        seats:
+          type: integer
+        segment:
+          $ref: '#/components/schemas/VehicleSegment'
+        batteryCapacityKwh:
+          type: number
+          format: double
+          nullable: true
+        dailyBaseRateVnd:
+          type: integer
+          format: int64
+        exactLatitude:
+          type: number
+          format: double
+        exactLongitude:
+          type: number
+          format: double
+        ownershipType:
+          type: string
+          enum:
+            - PERSONAL
+            - MORTGAGED
+            - AUTHORIZED
+            - CORPORATE
+        registrationDocRef:
+          type: string
+        bankMortgageReceiptRef:
+          type: string
+          nullable: true
+        bankMortgageExpiresAt:
+          type: string
+          format: date
+          nullable: true
+        notarizedAuthorizationRef:
+          type: string
+          nullable: true
+        corporateLicenseRef:
+          type: string
+          nullable: true
+        inspectionExpiresAt:
+          type: string
+          format: date
+        tndsInsuranceExpiresAt:
+          type: string
+          format: date
+    VehicleCluster:
+      type: object
+      required:
+        - clusterId
+        - latitude
+        - longitude
+        - vehicleCount
+        - minDailyAllInVnd
+      properties:
+        clusterId:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        vehicleCount:
+          type: integer
+        minDailyAllInVnd:
+          type: integer
+          format: int64
+    VehicleSearchItem:
+      type: object
+      required:
+        - id
+        - title
+        - transmission
+        - fuelType
+        - seats
+        - segment
+        - displayLatitude
+        - displayLongitude
+        - locationBlurRadiusMeters
+        - dailyBaseRateVnd
+        - dailyAllInVnd
+        - instantBookEnabled
+        - calendarHealthScore
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        districtSlug:
+          type: string
+        modelSlug:
+          type: string
+        transmission:
+          $ref: '#/components/schemas/TransmissionType'
+        fuelType:
+          $ref: '#/components/schemas/FuelType'
+        seats:
+          type: integer
+        segment:
+          $ref: '#/components/schemas/VehicleSegment'
+        batteryCapacityKwh:
+          type: number
+          format: double
+          nullable: true
+        displayLatitude:
+          type: number
+          format: double
+        displayLongitude:
+          type: number
+          format: double
+        locationBlurRadiusMeters:
+          type: integer
+        isP2pBlurred:
+          type: boolean
+        dailyBaseRateVnd:
+          type: integer
+          format: int64
+        dailyAllInVnd:
+          type: integer
+          format: int64
+        standardTripTotalVnd:
+          type: integer
+          format: int64
+        instantBookEnabled:
+          type: boolean
+        calendarHealthScore:
+          type: number
+          format: double
+        deliveryAvailable:
+          type: boolean
+    VehicleDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/VehicleSearchItem'
+        - type: object
+          required:
+            - weekendDailyRateVnd
+            - holidayDailyRateVnd
+            - kmLimitPerDay
+            - overKmRateVnd
+            - hourlyLateRateVnd
+            - surchargeCaps
+            - insuranceExclusions
+          properties:
+            weekendDailyRateVnd:
+              type: integer
+              format: int64
+            holidayDailyRateVnd:
+              type: integer
+              format: int64
+            kmLimitPerDay:
+              type: integer
+            overKmRateVnd:
+              type: integer
+              format: int64
+            hourlyLateRateVnd:
+              type: integer
+              format: int64
+            surchargeCaps:
+              type: object
+              additionalProperties:
+                type: integer
+                format: int64
+            insuranceExclusions:
+              type: array
+              items:
+                type: string
+    VehicleCalendarResponse:
+      type: object
+      required:
+        - vehicleId
+        - calendarHealthScore
+        - instantBookEligible
+        - bufferMinutes
+        - blocks
+        - bookings
+      properties:
+        vehicleId:
+          type: string
+        calendarHealthScore:
+          type: number
+          format: double
+        instantBookEligible:
+          type: boolean
+        bufferMinutes:
+          type: integer
+        blocks:
+          type: array
+          items:
+            type: object
+        bookings:
+          type: array
+          items:
+            type: object
+    PricingPresetRequest:
+      type: object
+      required:
+        - weekdayDailyRateVnd
+        - weekendDailyRateVnd
+        - holidayDailyRateVnd
+      properties:
+        weekdayDailyRateVnd:
+          type: integer
+          format: int64
+        weekendDailyRateVnd:
+          type: integer
+          format: int64
+        holidayDailyRateVnd:
+          type: integer
+          format: int64
+    PricingPresetResponse:
+      type: object
+      required:
+        - vehicleId
+        - weekdayDailyRateVnd
+        - weekendDailyRateVnd
+        - holidayDailyRateVnd
+        - holidayCapVnd
+      properties:
+        vehicleId:
+          type: string
+        weekdayDailyRateVnd:
+          type: integer
+          format: int64
+        weekendDailyRateVnd:
+          type: integer
+          format: int64
+        holidayDailyRateVnd:
+          type: integer
+          format: int64
+        holidayCapVnd:
+          type: integer
+          format: int64
+    MaintenanceReminderResponse:
+      type: object
+      required:
+        - vehicleId
+        - lastServiceOdoKm
+        - nextServiceOdoKm
+        - lastServicedAt
+        - nextServiceDueDate
+        - maintenanceDue
+      properties:
+        vehicleId:
+          type: string
+        lastServiceOdoKm:
+          type: integer
+        nextServiceOdoKm:
+          type: integer
+        lastServicedAt:
+          type: string
+          format: date
+        nextServiceDueDate:
+          type: string
+          format: date
+        maintenanceDue:
+          type: boolean
+    OrganizationResponse:
+      type: object
+      required:
+        - id
+        - name
+        - ownerUserId
+        - members
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        ownerUserId:
+          type: string
+        members:
+          type: array
+          items:
+            type: object
+            required:
+              - userId
+              - role
+              - canManagePayouts
+            properties:
+              userId:
+                type: string
+              role:
+                type: string
+                enum:
+                  - FLEET_OWNER
+                  - FLEET_STAFF
+              canManagePayouts:
+                type: boolean
+    PriceQuoteRequest:
+      type: object
+      required:
+        - vehicleId
+        - startAt
+        - endAt
+      properties:
+        vehicleId:
+          type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        deliveryFeeVnd:
+          type: integer
+          format: int64
+          default: 0
+        voucherDiscountVnd:
+          type: integer
+          format: int64
+          default: 0
+        ownerIsTrusted:
+          type: boolean
+          default: false
+        isHolidayPeriod:
+          type: boolean
+          default: false
+    PriceQuoteResponse:
+      type: object
+      required:
+        - priceQuoteId
+        - vehicleId
+        - rentalDays
+        - dailyBaseRateVnd
+        - dailyAllInVnd
+        - rentalBaseVnd
+        - deliveryFeeVnd
+        - renterServiceFeeVnd
+        - insuranceFeeVnd
+        - voucherDiscountVnd
+        - totalCustomerVnd
+        - securityDepositVnd
+        - bookingDeposit30Vnd
+        - remainingRental70Vnd
+        - isShortNoticeFullPayment
+        - fineHold30dVnd
+        - ownerGrossVnd
+        - taxWithheldVnd
+        - taxRateApplied
+        - ownerCommissionVnd
+        - rollingReserveHoldVnd
+        - ownerEstimatedNetVnd
+        - surchargeCaps
+        - insuranceExclusions
+        - expiresAt
+      properties:
+        priceQuoteId:
+          type: string
+        vehicleId:
+          type: string
+        rentalDays:
+          type: integer
+        dailyBaseRateVnd:
+          type: integer
+          format: int64
+        dailyAllInVnd:
+          type: integer
+          format: int64
+        rentalBaseVnd:
+          type: integer
+          format: int64
+        deliveryFeeVnd:
+          type: integer
+          format: int64
+        renterServiceFeeVnd:
+          type: integer
+          format: int64
+        insuranceFeeVnd:
+          type: integer
+          format: int64
+        voucherDiscountVnd:
+          type: integer
+          format: int64
+        totalCustomerVnd:
+          type: integer
+          format: int64
+        securityDepositVnd:
+          type: integer
+          format: int64
+        bookingDeposit30Vnd:
+          type: integer
+          format: int64
+        remainingRental70Vnd:
+          type: integer
+          format: int64
+        isShortNoticeFullPayment:
+          type: boolean
+        fineHold30dVnd:
+          type: integer
+          format: int64
+        ownerGrossVnd:
+          type: integer
+          format: int64
+        taxWithheldVnd:
+          type: integer
+          format: int64
+        taxRateApplied:
+          type: number
+          format: double
+        ownerCommissionVnd:
+          type: integer
+          format: int64
+        rollingReserveHoldVnd:
+          type: integer
+          format: int64
+        ownerEstimatedNetVnd:
+          type: integer
+          format: int64
+        surchargeCaps:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        insuranceExclusions:
+          type: array
+          items:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+    CreateBookingRequest:
+      type: object
+      required:
+        - vehicleId
+        - priceQuoteId
+        - startAt
+        - endAt
+        - acceptedInsuranceExclusions
+      properties:
+        vehicleId:
+          type: string
+        priceQuoteId:
+          type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        instantBook:
+          type: boolean
+          default: true
+        acceptedInsuranceExclusions:
+          type: boolean
+        secondaryDriverIds:
+          type: array
+          items:
+            type: string
+    AuthorizedDriver:
+      type: object
+      required:
+        - id
+        - bookingId
+        - userId
+        - driverRole
+        - kycLevelSnapshot
+        - licenseVerified
+      properties:
+        id:
+          type: string
+        bookingId:
+          type: string
+        userId:
+          type: string
+        driverRole:
+          type: string
+          enum:
+            - BOOKER
+            - PRIMARY_DRIVER
+            - SECONDARY_DRIVER
+        kycLevelSnapshot:
+          type: string
+          enum:
+            - NONE
+            - OCR
+            - NFC_VERIFIED
+        licenseVerified:
+          type: boolean
+    BookingAuditLogEntry:
+      type: object
+      required:
+        - id
+        - fromStatus
+        - toStatus
+        - actorType
+        - reason
+        - createdAt
+      properties:
+        id:
+          type: string
+        fromStatus:
+          type: string
+          nullable: true
+        toStatus:
+          $ref: '#/components/schemas/BookingStatus'
+        actorType:
+          type: string
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    BookingResponse:
+      type: object
+      required:
+        - id
+        - vehicleId
+        - renterId
+        - ownerId
+        - status
+        - startAt
+        - endAt
+        - bufferedStartAt
+        - bufferedEndAt
+        - totalCustomerVnd
+        - securityDepositVnd
+        - paidRentalVnd
+        - paidDepositVnd
+        - holdExpiresAt
+        - auditLogs
+      properties:
+        id:
+          type: string
+        vehicleId:
+          type: string
+        renterId:
+          type: string
+        ownerId:
+          type: string
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        instantBook:
+          type: boolean
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        bufferedStartAt:
+          type: string
+          format: date-time
+        bufferedEndAt:
+          type: string
+          format: date-time
+        totalCustomerVnd:
+          type: integer
+          format: int64
+        securityDepositVnd:
+          type: integer
+          format: int64
+        paidRentalVnd:
+          type: integer
+          format: int64
+        paidDepositVnd:
+          type: integer
+          format: int64
+        holdExpiresAt:
+          type: string
+          format: date-time
+        approvalDeadlineAt:
+          type: string
+          format: date-time
+          nullable: true
+        auditLogs:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingAuditLogEntry'
+    ElectronicContractResponse:
+      type: object
+      required:
+        - contractId
+        - bookingId
+        - contractNumber
+        - caProvider
+        - renterSigned
+        - ownerSigned
+        - addendaCount
+        - createdAt
+      properties:
+        contractId:
+          type: string
+        bookingId:
+          type: string
+        contractNumber:
+          type: string
+        caProvider:
+          type: string
+        renterSigned:
+          type: boolean
+        ownerSigned:
+          type: boolean
+        addendaCount:
+          type: integer
+        documentHashSha256:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    TripInsurancePolicy:
+      type: object
+      required:
+        - policyId
+        - bookingId
+        - policyNumber
+        - insurerCode
+        - issuanceMode
+        - usageDeclared
+        - coverageStartAt
+        - coverageEndAt
+        - status
+        - deductibleMaxVnd
+      properties:
+        policyId:
+          type: string
+        bookingId:
+          type: string
+        policyNumber:
+          type: string
+        insurerCode:
+          type: string
+        issuanceMode:
+          type: string
+          enum:
+            - REALTIME_API
+            - ADMIN_BATCH_MANUAL
+        usageDeclared:
+          type: string
+          example: SELF_DRIVE_RENTAL
+        coverageStartAt:
+          type: string
+          format: date-time
+        coverageEndAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - PENDING_BATCH
+            - ACTIVE
+            - EXTENDED
+            - CANCELLED
+        deductibleMaxVnd:
+          type: integer
+          format: int64
+    ExtendBookingResponse:
+      type: object
+      required:
+        - bookingId
+        - previousEndAt
+        - newEndAt
+        - additionalDays
+        - extraCustomerVnd
+        - extraInsuranceVnd
+        - addendumId
+        - insuranceExtended
+      properties:
+        bookingId:
+          type: string
+        previousEndAt:
+          type: string
+          format: date-time
+        newEndAt:
+          type: string
+          format: date-time
+        additionalDays:
+          type: integer
+        extraCustomerVnd:
+          type: integer
+          format: int64
+        extraInsuranceVnd:
+          type: integer
+          format: int64
+        addendumId:
+          type: string
+        insuranceExtended:
+          type: boolean
+    EarlyReturnResponse:
+      type: object
+      required:
+        - bookingId
+        - unusedFullDays
+        - noticeQualified
+        - refundRentalVnd
+        - taxAdjustmentJournalId
+      properties:
+        bookingId:
+          type: string
+        unusedFullDays:
+          type: integer
+        noticeQualified:
+          type: boolean
+        refundRentalVnd:
+          type: integer
+          format: int64
+        taxAdjustmentJournalId:
+          type: string
+          nullable: true
+    CancelBookingResponse:
+      type: object
+      required:
+        - bookingId
+        - status
+        - gracePeriodApplied
+        - penaltyVnd
+        - refundCustomerVnd
+        - ownerPenaltyVnd
+        - ownerCalendarBlocked
+        - replacementSearchTriggered
+        - taxAdjustmentJournalId
+      properties:
+        bookingId:
+          type: string
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        gracePeriodApplied:
+          type: boolean
+        penaltyVnd:
+          type: integer
+          format: int64
+        refundCustomerVnd:
+          type: integer
+          format: int64
+        ownerPenaltyVnd:
+          type: integer
+          format: int64
+        ownerCalendarBlocked:
+          type: boolean
+        replacementSearchTriggered:
+          type: boolean
+        taxAdjustmentJournalId:
+          type: string
+          nullable: true
+    CreatePaymentIntentRequest:
+      type: object
+      required:
+        - bookingId
+        - paymentStep
+        - channel
+      properties:
+        bookingId:
+          type: string
+        paymentStep:
+          type: string
+          enum:
+            - BOOKING_DEPOSIT_30
+            - FINAL_70_AND_DEPOSIT
+            - FULL_100_SHORT_NOTICE
+        channel:
+          type: string
+          enum:
+            - VIETQR
+            - VNPAY
+            - MOMO
+            - ZALOPAY
+            - DOMESTIC_CARD
+          default: VIETQR
+    PaymentIntentResponse:
+      type: object
+      required:
+        - intentId
+        - bookingId
+        - paymentStep
+        - channel
+        - amountVnd
+        - status
+        - vietQrPayload
+        - returnDeepLink
+        - expiresAt
+      properties:
+        intentId:
+          type: string
+        bookingId:
+          type: string
+        paymentStep:
+          type: string
+        channel:
+          type: string
+        amountVnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - PENDING_IPN
+            - SUCCEEDED
+            - FAILED
+            - EXPIRED
+        vietQrPayload:
+          type: string
+        returnDeepLink:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    PspIpnPayload:
+      type: object
+      required:
+        - pspTransactionId
+        - intentId
+        - bookingId
+        - amountVnd
+        - status
+        - paidAt
+      properties:
+        pspTransactionId:
+          type: string
+        intentId:
+          type: string
+        bookingId:
+          type: string
+        amountVnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - SUCCEEDED
+            - FAILED
+        paidAt:
+          type: string
+          format: date-time
+    PspIpnResponse:
+      type: object
+      required:
+        - accepted
+        - duplicate
+        - bookingId
+        - bookingStatus
+        - ledgerJournalId
+      properties:
+        accepted:
+          type: boolean
+        duplicate:
+          type: boolean
+        bookingId:
+          type: string
+        bookingStatus:
+          $ref: '#/components/schemas/BookingStatus'
+        ledgerJournalId:
+          type: string
+          nullable: true
+    SandboxTriggerIpnRequest:
+      type: object
+      required:
+        - intentId
+        - bookingId
+        - amountVnd
+      properties:
+        intentId:
+          type: string
+        bookingId:
+          type: string
+        amountVnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - SUCCEEDED
+            - FAILED
+          default: SUCCEEDED
+    PresignedUploadRequest:
+      type: object
+      required:
+        - bookingId
+        - checkpointCode
+        - contentType
+        - sha256Hash
+        - isMockedGps
+      properties:
+        bookingId:
+          type: string
+        checkpointCode:
+          type: string
+        contentType:
+          type: string
+        sha256Hash:
+          type: string
+        isMockedGps:
+          type: boolean
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        fileSizeBytes:
+          type: integer
+    PresignedVideoUploadRequest:
+      type: object
+      required:
+        - bookingId
+        - handoverType
+        - durationSeconds
+        - sha256Hash
+        - isMockedGps
+      properties:
+        bookingId:
+          type: string
+        handoverType:
+          type: string
+          enum:
+            - CHECK_IN
+            - CHECK_OUT
+        durationSeconds:
+          type: integer
+        sha256Hash:
+          type: string
+        isMockedGps:
+          type: boolean
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+    PresignedUploadResponse:
+      type: object
+      required:
+        - mediaId
+        - bucket
+        - objectKey
+        - uploadUrl
+        - wormRetentionEnabled
+        - serverTimestamp
+        - sha256Hash
+        - isMockedGps
+      properties:
+        mediaId:
+          type: string
+        bucket:
+          type: string
+          example: drivo-evidence-worm
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        wormRetentionEnabled:
+          type: boolean
+        serverTimestamp:
+          type: string
+          format: date-time
+        sha256Hash:
+          type: string
+        isMockedGps:
+          type: boolean
+    CreateHandoverRequest:
+      type: object
+      required:
+        - bookingId
+        - handoverType
+        - photoMediaIds
+        - odoKm
+        - faceCheckPassed
+      properties:
+        bookingId:
+          type: string
+        handoverType:
+          type: string
+          enum:
+            - CHECK_IN
+            - CHECK_OUT
+        photoMediaIds:
+          type: array
+          minItems: 16
+          items:
+            type: string
+        videoMediaId:
+          type: string
+          nullable: true
+        odoKm:
+          type: integer
+        fuelLevelPercent:
+          type: integer
+          nullable: true
+        missingFuelLiters:
+          type: number
+          format: double
+          default: 0
+        evSocPercent:
+          type: number
+          format: double
+          nullable: true
+        faceCheckPassed:
+          type: boolean
+        actualReturnAt:
+          type: string
+          format: date-time
+          nullable: true
+        cleaningFeeVnd:
+          type: integer
+          format: int64
+          default: 0
+        etcTollsVnd:
+          type: integer
+          format: int64
+          default: 0
+        hasDispute:
+          type: boolean
+          default: false
+        disputeReason:
+          type: string
+          nullable: true
+    HandoverResponse:
+      type: object
+      required:
+        - handoverId
+        - bookingId
+        - handoverType
+        - bookingStatus
+        - pointCount
+        - serverTimestamp
+      properties:
+        handoverId:
+          type: string
+        bookingId:
+          type: string
+        handoverType:
+          type: string
+        bookingStatus:
+          $ref: '#/components/schemas/BookingStatus'
+        pointCount:
+          type: integer
+        overKmFeeVnd:
+          type: integer
+          format: int64
+        lateFeeVnd:
+          type: integer
+          format: int64
+        fuelFeeVnd:
+          type: integer
+          format: int64
+        evBatteryFeeVnd:
+          type: integer
+          format: int64
+        totalSurchargeVnd:
+          type: integer
+          format: int64
+        depositRefundNowVnd:
+          type: integer
+          format: int64
+        fineHold30dVnd:
+          type: integer
+          format: int64
+        serverTimestamp:
+          type: string
+          format: date-time
+    ChatMessageRequest:
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+        messageType:
+          type: string
+          enum:
+            - TEXT
+            - STRUCTURED_PICKUP
+            - STRUCTURED_TIME
+          default: TEXT
+    ChatMessageResponse:
+      type: object
+      required:
+        - id
+        - bookingId
+        - senderId
+        - content
+        - blocked
+        - moderationReason
+        - createdAt
+      properties:
+        id:
+          type: string
+        bookingId:
+          type: string
+        senderId:
+          type: string
+        content:
+          type: string
+        blocked:
+          type: boolean
+        moderationReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    OwnerEarningsSummaryResponse:
+      type: object
+      required:
+        - ownerId
+        - pendingEarningsVnd
+        - reconciliationBalanceVnd
+        - negativeBalanceVnd
+        - rollingReserveHeldVnd
+        - totalTaxWithheldVnd
+        - payoutCycle
+      properties:
+        ownerId:
+          type: string
+        pendingEarningsVnd:
+          type: integer
+          format: int64
+        reconciliationBalanceVnd:
+          type: integer
+          format: int64
+        negativeBalanceVnd:
+          type: integer
+          format: int64
+        rollingReserveHeldVnd:
+          type: integer
+          format: int64
+        totalTaxWithheldVnd:
+          type: integer
+          format: int64
+        holidayDepositHeldVnd:
+          type: integer
+          format: int64
+        payoutCycle:
+          type: string
+        payoutLockedUntil:
+          type: string
+          format: date-time
+          nullable: true
+    HolidayDepositItem:
+      type: object
+      required:
+        - id
+        - ownerId
+        - holidayPeriodCode
+        - depositedAtPspVnd
+        - remainingVnd
+        - status
+      properties:
+        id:
+          type: string
+        ownerId:
+          type: string
+        holidayPeriodCode:
+          type: string
+        depositedAtPspVnd:
+          type: integer
+          format: int64
+        remainingVnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - PARTIALLY_DEDUCTED
+            - REFUNDED
+    CreateTrafficFineRequest:
+      type: object
+      required:
+        - vehicleId
+        - licensePlate
+        - violationAt
+        - authorityNoticeCode
+        - fineAmountVnd
+        - noticeImageMediaId
+      properties:
+        vehicleId:
+          type: string
+        licensePlate:
+          type: string
+        violationAt:
+          type: string
+          format: date-time
+        authorityNoticeCode:
+          type: string
+        fineAmountVnd:
+          type: integer
+          format: int64
+        noticeImageMediaId:
+          type: string
+    TrafficFineResponse:
+      type: object
+      required:
+        - id
+        - vehicleId
+        - matchedBookingId
+        - violationAt
+        - fineAmountVnd
+        - status
+        - explanationPackageReady
+        - retentionUntil
+      properties:
+        id:
+          type: string
+        vehicleId:
+          type: string
+        matchedBookingId:
+          type: string
+          nullable: true
+        violationAt:
+          type: string
+          format: date-time
+        fineAmountVnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - MATCHED
+            - UNMATCHED
+            - EXPLANATION_GENERATED
+            - SETTLED
+        explanationPackageReady:
+          type: boolean
+        retentionUntil:
+          type: string
+          format: date-time
+    CsgtExplanationPack:
+      type: object
+      required:
+        - fineId
+        - bookingId
+        - watermarkText
+        - contractNumber
+        - retentionUntil
+        - evidenceHashes
+        - legalDisclaimer
+      properties:
+        fineId:
+          type: string
+        bookingId:
+          type: string
+        watermarkText:
+          type: string
+        contractNumber:
+          type: string
+        retentionUntil:
+          type: string
+          format: date-time
+        evidenceHashes:
+          type: array
+          items:
+            type: string
+        legalDisclaimer:
+          type: string
+    CreateReviewRequest:
+      type: object
+      required:
+        - reviewerRole
+        - rating
+      properties:
+        reviewerRole:
+          type: string
+          enum:
+            - RENTER
+            - OWNER
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+    BookingReviewsResponse:
+      type: object
+      required:
+        - bookingId
+        - revealDeadlineAt
+        - revealed
+        - autoFiveStarEnabled
+        - reviews
+      properties:
+        bookingId:
+          type: string
+        revealDeadlineAt:
+          type: string
+          format: date-time
+        revealed:
+          type: boolean
+        autoFiveStarEnabled:
+          type: boolean
+          enum:
+            - false
+        reviews:
+          type: array
+          items:
+            type: object
+            required:
+              - reviewerRole
+              - submitted
+              - rating
+              - comment
+            properties:
+              reviewerRole:
+                type: string
+                enum:
+                  - RENTER
+                  - OWNER
+              submitted:
+                type: boolean
+              rating:
+                type: integer
+                nullable: true
+              comment:
+                type: string
+                nullable: true
+    SeoDistrictItem:
+      type: object
+      required:
+        - slug
+        - nameVi
+        - vehicleCount
+        - startingDailyAllInVnd
+      properties:
+        slug:
+          type: string
+        nameVi:
+          type: string
+        vehicleCount:
+          type: integer
+        startingDailyAllInVnd:
+          type: integer
+          format: int64
+    SeoModelItem:
+      type: object
+      required:
+        - slug
+        - displayName
+        - fuelType
+        - seats
+        - startingDailyAllInVnd
+        - evComplianceNote
+      properties:
+        slug:
+          type: string
+        displayName:
+          type: string
+        fuelType:
+          $ref: '#/components/schemas/FuelType'
+        seats:
+          type: integer
+        startingDailyAllInVnd:
+          type: integer
+          format: int64
+        evComplianceNote:
+          type: string
+          nullable: true
+    LongTermLeadRequest:
+      type: object
+      required:
+        - fullName
+        - phoneNumber
+        - preferredDurationMonths
+      properties:
+        fullName:
+          type: string
+        phoneNumber:
+          type: string
+        preferredDurationMonths:
+          type: integer
+          minimum: 1
+        preferredModel:
+          type: string
+        district:
+          type: string
+        note:
+          type: string
+    LongTermLeadResponse:
+      type: object
+      required:
+        - leadId
+        - status
+        - receivedAt
+      properties:
+        leadId:
+          type: string
+        status:
+          type: string
+          enum:
+            - RECEIVED
+        receivedAt:
+          type: string
+          format: date-time
+    AdminEkycQueueItem:
+      type: object
+      required:
+        - verificationId
+        - userId
+        - maskedFullName
+        - maskedCccd
+        - maskedPhone
+        - nfcChipVerified
+        - enhancedReviewRequired
+        - livenessScore
+        - licenseClass
+        - isAutomaticOnly
+        - status
+        - submittedAt
+      properties:
+        verificationId:
+          type: string
+        userId:
+          type: string
+        maskedFullName:
+          type: string
+        maskedCccd:
+          type: string
+        maskedPhone:
+          type: string
+        nfcChipVerified:
+          type: boolean
+        enhancedReviewRequired:
+          type: boolean
+        vehicleValueCapVnd:
+          type: integer
+          format: int64
+          nullable: true
+        duplicateBankFlagged:
+          type: boolean
+        slaDeadlineAt:
+          type: string
+          format: date-time
+        livenessScore:
+          type: number
+          format: double
+        licenseClass:
+          $ref: '#/components/schemas/LicenseClass'
+        isAutomaticOnly:
+          type: boolean
+        vneidSellerVerified:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - PENDING_REVIEW
+            - APPROVED
+            - REJECTED
+        submittedAt:
+          type: string
+          format: date-time
+    AdminVehicleQueueItem:
+      type: object
+      required:
+        - vehicleId
+        - title
+        - maskedLicensePlate
+        - ownershipType
+        - inspectionExpiresAt
+        - tndsExpiresAt
+        - autoHidden
+        - calendarHealthScore
+        - instantBookEligible
+        - status
+      properties:
+        vehicleId:
+          type: string
+        title:
+          type: string
+        maskedLicensePlate:
+          type: string
+        ownershipType:
+          type: string
+          enum:
+            - PERSONAL
+            - MORTGAGED
+            - AUTHORIZED
+            - CORPORATE
+        inspectionExpiresAt:
+          type: string
+          format: date
+        tndsExpiresAt:
+          type: string
+          format: date
+        autoHidden:
+          type: boolean
+        autoHiddenReason:
+          type: string
+          nullable: true
+        calendarHealthScore:
+          type: number
+          format: double
+        instantBookEligible:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - PENDING_REVIEW
+            - APPROVED
+            - REJECTED
+    AdminBookingSummary:
+      type: object
+      required:
+        - bookingId
+        - vehicleId
+        - status
+        - startAt
+        - endAt
+        - totalCustomerVnd
+        - contractStatus
+        - insuranceStatus
+      properties:
+        bookingId:
+          type: string
+        vehicleId:
+          type: string
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        totalCustomerVnd:
+          type: integer
+          format: int64
+        contractStatus:
+          type: string
+        insuranceStatus:
+          type: string
+        insuranceIssuanceMode:
+          type: string
+    LedgerReconciliationReport:
+      type: object
+      required:
+        - asOfDate
+        - totalDebitsVnd
+        - totalCreditsVnd
+        - balanced
+        - pspStatementTotalVnd
+        - varianceVnd
+        - pendingEarningsTotalVnd
+        - rollingReserveTotalVnd
+        - journals
+      properties:
+        asOfDate:
+          type: string
+          format: date
+        totalDebitsVnd:
+          type: integer
+          format: int64
+        totalCreditsVnd:
+          type: integer
+          format: int64
+        balanced:
+          type: boolean
+        pspStatementTotalVnd:
+          type: integer
+          format: int64
+        varianceVnd:
+          type: integer
+          format: int64
+        pendingEarningsTotalVnd:
+          type: integer
+          format: int64
+        rollingReserveTotalVnd:
+          type: integer
+          format: int64
+        journals:
+          type: array
+          items:
+            type: object
+    TaxReportSummary:
+      type: object
+      required:
+        - period
+        - totalOwnerGrossVnd
+        - totalVatWithheldVnd
+        - totalPitWithheldVnd
+        - totalTaxWithheldVnd
+        - adjustmentCount
+      properties:
+        period:
+          type: string
+        totalOwnerGrossVnd:
+          type: integer
+          format: int64
+        totalVatWithheldVnd:
+          type: integer
+          format: int64
+        totalPitWithheldVnd:
+          type: integer
+          format: int64
+        totalTaxWithheldVnd:
+          type: integer
+          format: int64
+        adjustmentCount:
+          type: integer
+    TaxCertificate:
+      type: object
+      required:
+        - certificateNumber
+        - ownerId
+        - maskedTaxId
+        - period
+        - ownerGrossVnd
+        - vatWithheldVnd
+        - pitWithheldVnd
+        - totalTaxWithheldVnd
+        - issuedAt
+      properties:
+        certificateNumber:
+          type: string
+        ownerId:
+          type: string
+        maskedTaxId:
+          type: string
+        period:
+          type: string
+        ownerGrossVnd:
+          type: integer
+          format: int64
+        vatWithheldVnd:
+          type: integer
+          format: int64
+        pitWithheldVnd:
+          type: integer
+          format: int64
+        totalTaxWithheldVnd:
+          type: integer
+          format: int64
+        issuedAt:
+          type: string
+          format: date-time
+    AdminDisputeItem:
+      type: object
+      required:
+        - disputeId
+        - bookingId
+        - status
+        - claimedAmountVnd
+        - frozenDepositVnd
+        - lossOfUseVnd
+        - appealCount
+        - evidenceItems
+        - createdAt
+      properties:
+        disputeId:
+          type: string
+        bookingId:
+          type: string
+        status:
+          type: string
+          enum:
+            - OPEN
+            - UNDER_REVIEW
+            - APPEALED
+            - RESOLVED
+        claimedAmountVnd:
+          type: integer
+          format: int64
+        frozenDepositVnd:
+          type: integer
+          format: int64
+        lossOfUseVnd:
+          type: integer
+          format: int64
+        appealCount:
+          type: integer
+        appealReason:
+          type: string
+          nullable: true
+        evidenceItems:
+          type: array
+          items:
+            type: object
+        createdAt:
+          type: string
+          format: date-time
+    SosAlertItem:
+      type: object
+      required:
+        - alertId
+        - bookingId
+        - incidentType
+        - escalationLevel
+        - latitude
+        - longitude
+        - status
+        - remoteEngineCutoffAllowed
+        - createdAt
+      properties:
+        alertId:
+          type: string
+        bookingId:
+          type: string
+        incidentType:
+          type: string
+        escalationLevel:
+          type: string
+          enum:
+            - L1
+            - L2
+            - L3
+            - L4
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        status:
+          type: string
+          enum:
+            - OPEN
+            - DISPATCHED
+            - RESOLVED
+        remoteEngineCutoffAllowed:
+          type: boolean
+          enum:
+            - false
+        createdAt:
+          type: string
+          format: date-time
+    PoliceEvidencePack:
+      type: object
+      required:
+        - bookingId
+        - generatedAt
+        - legalBasis
+        - remoteEngineCutoffAllowed
+        - renterAccountLocked
+        - contractNumber
+        - evidenceHashes
+      properties:
+        bookingId:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+        legalBasis:
+          type: string
+        remoteEngineCutoffAllowed:
+          type: boolean
+          enum:
+            - false
+        renterAccountLocked:
+          type: boolean
+        contractNumber:
+          type: string
+        evidenceHashes:
+          type: array
+          items:
+            type: string
+    BlacklistEntry:
+      type: object
+      required:
+        - id
+        - entityType
+        - maskedValue
+        - reason
+        - createdAt
+      properties:
+        id:
+          type: string
+        entityType:
+          type: string
+          enum:
+            - USER
+            - BANK_ACCOUNT
+            - DEVICE_FINGERPRINT
+            - PHONE
+        maskedValue:
+          type: string
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    PiiRevealRequest:
+      type: object
+      required:
+        - entityType
+        - entityId
+        - fieldName
+        - reason
+      properties:
+        entityType:
+          type: string
+          enum:
+            - USER
+            - EKYC
+            - VEHICLE
+            - BOOKING
+        entityId:
+          type: string
+        fieldName:
+          type: string
+          enum:
+            - CCCD_NUMBER
+            - PHONE_NUMBER
+            - BANK_ACCOUNT
+            - LICENSE_PLATE
+            - FULL_NAME
+        reason:
+          type: string
+          minLength: 10
+    PiiRevealResponse:
+      type: object
+      required:
+        - auditId
+        - entityType
+        - entityId
+        - fieldName
+        - revealedValue
+        - expiresInSeconds
+        - loggedAt
+      properties:
+        auditId:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+        fieldName:
+          type: string
+        revealedValue:
+          type: string
+        expiresInSeconds:
+          type: integer
+        loggedAt:
+          type: string
+          format: date-time
+    PiiRevealAuditLog:
+      type: object
+      required:
+        - auditId
+        - operatorId
+        - operatorRole
+        - entityType
+        - entityId
+        - fieldName
+        - reason
+        - loggedAt
+      properties:
+        auditId:
+          type: string
+        operatorId:
+          type: string
+        operatorRole:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+        fieldName:
+          type: string
+        reason:
+          type: string
+        loggedAt:
+          type: string
+          format: date-time
+    GuaranteeOptionsResponse:
+      type: object
+      required:
+        - vehicleId
+        - trustTier
+        - trustScoreMode
+        - bankDepositVnd
+        - preauthSupported
+        - preauthHoldAmountVnd
+        - preauthMaxHoldDays
+        - zeroDepositEligible
+        - fineHoldNote
+      properties:
+        vehicleId:
+          type: string
+        trustTier:
+          type: string
+          enum:
+            - S
+            - A
+            - B
+            - C
+        trustScoreMode:
+          type: string
+          enum:
+            - SHADOW_MODE
+            - LIVE_MODE
+        bankDepositVnd:
+          type: integer
+          format: int64
+        preauthSupported:
+          type: boolean
+        preauthHoldAmountVnd:
+          type: integer
+          format: int64
+        preauthMaxHoldDays:
+          type: integer
+          example: 7
+        zeroDepositEligible:
+          type: boolean
+        zeroDepositBlockReasons:
+          type: array
+          items:
+            type: string
+        fineHoldNote:
+          type: string
+    CreatePreauthSessionRequest:
+      type: object
+      required:
+        - bookingId
+        - holdAmountVnd
+        - purpose
+      properties:
+        bookingId:
+          type: string
+        holdAmountVnd:
+          type: integer
+          format: int64
+        purpose:
+          type: string
+          enum:
+            - TRIP_SECURITY_HOLD
+            - TRAFFIC_FINE_30D
+        mitConsentId:
+          type: string
+          nullable: true
+    PreauthSessionResponse:
+      type: object
+      required:
+        - preauthId
+        - bookingId
+        - holdAmountVnd
+        - status
+        - hosted3ds2Url
+        - expiresAt
+        - maxHoldDays
+      properties:
+        preauthId:
+          type: string
+        bookingId:
+          type: string
+        holdAmountVnd:
+          type: integer
+          format: int64
+        capturedAmountVnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - HOSTED_PENDING
+            - AUTHORIZED_HOLD
+            - CAPTURED
+            - VOIDED_RELEASED
+            - EXPIRY_WARNING
+        hosted3ds2Url:
+          type: string
+        cardTokenRef:
+          type: string
+          nullable: true
+        maxHoldDays:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+    PreauthIpnPayload:
+      type: object
+      required:
+        - pspTransactionId
+        - preauthId
+        - bookingId
+        - amountVnd
+        - event
+        - occurredAt
+      properties:
+        pspTransactionId:
+          type: string
+        preauthId:
+          type: string
+        bookingId:
+          type: string
+        amountVnd:
+          type: integer
+          format: int64
+        event:
+          type: string
+          enum:
+            - AUTHORIZED
+            - CAPTURED
+            - VOIDED
+            - FAILED
+        cardTokenRef:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+    PreauthIpnResponse:
+      type: object
+      required:
+        - accepted
+        - duplicate
+        - preauthId
+        - status
+        - ledgerJournalId
+      properties:
+        accepted:
+          type: boolean
+        duplicate:
+          type: boolean
+        preauthId:
+          type: string
+        status:
+          type: string
+        ledgerJournalId:
+          type: string
+          nullable: true
+    CreateMitConsentRequest:
+      type: object
+      required:
+        - cardTokenRef
+        - scope
+        - signatureProof
+      properties:
+        cardTokenRef:
+          type: string
+        scope:
+          type: string
+          example: POST_TRIP_SURCHARGES_AND_TRAFFIC_FINES
+        signatureProof:
+          type: string
+    MitConsentRecord:
+      type: object
+      required:
+        - mitConsentId
+        - userId
+        - cardTokenRef
+        - scope
+        - consentedAt
+      properties:
+        mitConsentId:
+          type: string
+        userId:
+          type: string
+        cardTokenRef:
+          type: string
+        scope:
+          type: string
+        consentedAt:
+          type: string
+          format: date-time
+    CreateMitChargeRequest:
+      type: object
+      required:
+        - bookingId
+        - mitConsentId
+        - amountVnd
+        - reason
+      properties:
+        bookingId:
+          type: string
+        mitConsentId:
+          type: string
+        amountVnd:
+          type: integer
+          format: int64
+        reason:
+          type: string
+    MitChargeResponse:
+      type: object
+      required:
+        - chargeId
+        - bookingId
+        - mitConsentId
+        - amountVnd
+        - status
+        - ledgerJournalId
+      properties:
+        chargeId:
+          type: string
+        bookingId:
+          type: string
+        mitConsentId:
+          type: string
+        amountVnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - SUCCEEDED
+            - FAILED
+        ledgerJournalId:
+          type: string
+    TrustScoreProfile:
+      type: object
+      required:
+        - userId
+        - score
+        - tier
+        - mode
+        - depositFactor
+        - maxVehicleValueVnd
+        - criteria
+        - usesExternalCreditData
+      properties:
+        userId:
+          type: string
+        score:
+          type: integer
+        tier:
+          type: string
+          enum:
+            - S
+            - A
+            - B
+            - C
+        mode:
+          type: string
+          enum:
+            - SHADOW_MODE
+            - LIVE_MODE
+        depositFactor:
+          type: number
+          format: double
+        maxVehicleValueVnd:
+          type: integer
+          format: int64
+        usesExternalCreditData:
+          type: boolean
+          enum:
+            - false
+        criteria:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              labelVi:
+                type: string
+              progressRatio:
+                type: number
+                format: double
+    TrustScoreAppeal:
+      type: object
+      required:
+        - appealId
+        - userId
+        - reason
+        - status
+        - createdAt
+      properties:
+        appealId:
+          type: string
+        userId:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+          enum:
+            - PENDING_HUMAN_REVIEW
+            - APPROVED
+            - REJECTED
+        createdAt:
+          type: string
+          format: date-time
+    CityConfigItem:
+      type: object
+      required:
+        - cityCode
+        - nameVi
+        - active
+        - rescueHotline
+        - promoBudgetVnd
+      properties:
+        cityCode:
+          type: string
+          enum:
+            - SGN
+            - HAN
+        nameVi:
+          type: string
+        active:
+          type: boolean
+        centerLat:
+          type: number
+          format: double
+        centerLng:
+          type: number
+          format: double
+        rescueHotline:
+          type: string
+        promoBudgetVnd:
+          type: integer
+          format: int64
+    WebEkycHandoffSession:
+      type: object
+      required:
+        - sessionId
+        - userId
+        - deepLink
+        - status
+        - expiresAt
+      properties:
+        sessionId:
+          type: string
+        userId:
+          type: string
+        deepLink:
+          type: string
+        status:
+          type: string
+          enum:
+            - PENDING_MOBILE_NFC
+            - VERIFIED
+            - EXPIRED
+        expiresAt:
+          type: string
+          format: date-time
+    VoucherItem:
+      type: object
+      required:
+        - code
+        - titleVi
+        - cityCodes
+        - minRentalDays
+        - discountVnd
+        - maxDiscountVnd
+        - active
+      properties:
+        code:
+          type: string
+        titleVi:
+          type: string
+        cityCodes:
+          type: array
+          items:
+            type: string
+        minRentalDays:
+          type: integer
+        discountVnd:
+          type: integer
+          format: int64
+        maxDiscountVnd:
+          type: integer
+          format: int64
+        active:
+          type: boolean
+    ValidateVoucherRequest:
+      type: object
+      required:
+        - code
+        - vehicleId
+        - cityCode
+        - rentalDays
+        - rentalBaseVnd
+      properties:
+        code:
+          type: string
+        vehicleId:
+          type: string
+        ownerId:
+          type: string
+        cityCode:
+          type: string
+          enum:
+            - SGN
+            - HAN
+        rentalDays:
+          type: integer
+        rentalBaseVnd:
+          type: integer
+          format: int64
+        deviceFingerprint:
+          type: string
+        clientIp:
+          type: string
+        bankHash:
+          type: string
+    ValidateVoucherResponse:
+      type: object
+      required:
+        - valid
+        - discountVnd
+        - cm2GuardPassed
+        - fraudBlocked
+      properties:
+        valid:
+          type: boolean
+        discountVnd:
+          type: integer
+          format: int64
+        cm2GuardPassed:
+          type: boolean
+        fraudBlocked:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+    ReferralSummaryResponse:
+      type: object
+      required:
+        - userId
+        - referralCode
+        - shareDeepLink
+        - unlockRuleDays
+        - referrals
+      properties:
+        userId:
+          type: string
+        referralCode:
+          type: string
+        shareDeepLink:
+          type: string
+        unlockRuleDays:
+          type: integer
+        referrals:
+          type: array
+          items:
+            type: object
+    RedeemReferralRequest:
+      type: object
+      required:
+        - referralCode
+      properties:
+        referralCode:
+          type: string
+        deviceFingerprint:
+          type: string
+        clientIp:
+          type: string
+        bankHash:
+          type: string
+    CreateOfferRequest:
+      type: object
+      required:
+        - vehicleId
+        - startAt
+        - endAt
+        - proposedDailyRateVnd
+      properties:
+        vehicleId:
+          type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        proposedDailyRateVnd:
+          type: integer
+          format: int64
+        isHolidayPeriod:
+          type: boolean
+          default: false
+    OfferRecord:
+      type: object
+      required:
+        - offerId
+        - vehicleId
+        - renterId
+        - status
+        - proposedDailyRateVnd
+        - rentalDays
+      properties:
+        offerId:
+          type: string
+        vehicleId:
+          type: string
+        renterId:
+          type: string
+        status:
+          type: string
+          enum:
+            - OFFER_SENT
+            - ACCEPTED
+            - COUNTERED
+            - REJECTED
+            - EXPIRED
+        proposedDailyRateVnd:
+          type: integer
+          format: int64
+        counterDailyRateVnd:
+          type: integer
+          format: int64
+          nullable: true
+        rentalDays:
+          type: integer
+        priceQuoteId:
+          type: string
+          nullable: true
+    CreateMicroClaimRequest:
+      type: object
+      required:
+        - bookingId
+        - damageZone
+        - claimedAmountVnd
+        - exclusions
+      properties:
+        bookingId:
+          type: string
+        damageZone:
+          type: string
+        claimedAmountVnd:
+          type: integer
+          format: int64
+        exclusions:
+          type: object
+          required:
+            - pearl3LayerPaint
+            - metalDentTear
+            - adasSensorCameraRadarZone
+            - windshield
+          properties:
+            pearl3LayerPaint:
+              type: boolean
+            metalDentTear:
+              type: boolean
+            adasSensorCameraRadarZone:
+              type: boolean
+            windshield:
+              type: boolean
+        evidenceMediaIds:
+          type: array
+          items:
+            type: string
+    MicroClaimRecord:
+      type: object
+      required:
+        - claimId
+        - bookingId
+        - status
+        - claimedAmountVnd
+        - escalatedToDispute
+      properties:
+        claimId:
+          type: string
+        bookingId:
+          type: string
+        status:
+          type: string
+          enum:
+            - PROPOSED_STEP1
+            - SETTLED_STEP1
+            - HELD_72H_STEP2
+            - SETTLED_GARAGE
+            - ESCALATED_INSURANCE_DISPUTE
+        claimedAmountVnd:
+          type: integer
+          format: int64
+        heldAmountVnd:
+          type: integer
+          format: int64
+        settledAmountVnd:
+          type: integer
+          format: int64
+        escalatedToDispute:
+          type: boolean
+        disputeId:
+          type: string
+          nullable: true
+        holdExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+    CreateMultiRtbRequest:
+      type: object
+      required:
+        - vehicleIds
+        - startAt
+        - endAt
+        - acceptedInsuranceExclusions
+      properties:
+        vehicleIds:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        acceptedInsuranceExclusions:
+          type: boolean
+    QuotePackageRequest:
+      type: object
+      required:
+        - vehicleId
+        - packageType
+      properties:
+        vehicleId:
+          type: string
+        packageType:
+          type: string
+          enum:
+            - PACKAGE_12H
+            - MONTHLY_SIMPLE
+        months:
+          type: integer
+          default: 1
+    GpsTelemetryPacket:
+      type: object
+      required:
+        - deviceId
+        - vehicleId
+        - latitude
+        - longitude
+        - speedKmh
+        - batteryPercent
+        - signalLostMinutes
+        - tamperDetected
+        - timestamp
+      properties:
+        deviceId:
+          type: string
+        vehicleId:
+          type: string
+        bookingId:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        speedKmh:
+          type: number
+          format: double
+        accOn:
+          type: boolean
+        batteryPercent:
+          type: number
+          format: double
+        signalLostMinutes:
+          type: integer
+        tamperDetected:
+          type: boolean
+        outsideBorderGeofence:
+          type: boolean
+        overdueHours:
+          type: number
+          format: double
+        timestamp:
+          type: string
+          format: date-time
+    TheftRiskEvaluation:
+      type: object
+      required:
+        - vehicleId
+        - riskScore
+        - level
+        - remoteEngineCutoffAllowed
+        - smsFallbackTriggered
+        - processedAt
+      properties:
+        vehicleId:
+          type: string
+        riskScore:
+          type: integer
+        level:
+          type: string
+          enum:
+            - L0
+            - L1
+            - L2
+            - L3
+            - L4
+        remoteEngineCutoffAllowed:
+          type: boolean
+          enum:
+            - false
+        smsFallbackTriggered:
+          type: boolean
+        suppressedByRenter:
+          type: boolean
+        processedAt:
+          type: string
+          format: date-time

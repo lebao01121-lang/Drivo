@@ -90,11 +90,14 @@ AGENTS.md
 GEMINI.md
 
 # ===========================
-# 2. TÀI LIỆU MARKDOWN (CHẶN TẤT CẢ TRỪ README.md Ở ROOT)
+# 2. TÀI LIỆU NỘI BỘ & MARKDOWN (CHẶN TẤT CẢ TRỪ README.md Ở ROOT)
 # ===========================
 *.md
 *.MD
 *.markdown
+*.doc
+*.docx
+*.pdf
 !/README.md
 !/readme.md
 
