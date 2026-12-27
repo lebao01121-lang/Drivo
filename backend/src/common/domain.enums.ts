@@ -1,0 +1,246 @@
+export enum UserRole {
+  RENTER = 'RENTER',
+  OWNER = 'OWNER',
+  FLEET_STAFF = 'FLEET_STAFF',
+  ADMIN = 'ADMIN',
+}
+
+export enum OrganizationRole {
+  FLEET_OWNER = 'FLEET_OWNER',
+  FLEET_STAFF = 'FLEET_STAFF',
+}
+
+export enum KycLevel {
+  NONE = 'NONE',
+  OCR = 'OCR',
+  NFC_VERIFIED = 'NFC_VERIFIED',
+}
+
+export enum OwnerStatus {
+  NOT_REGISTERED = 'NOT_REGISTERED',
+  PENDING_VNEID = 'PENDING_VNEID',
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  APPROVED = 'APPROVED',
+  SUSPENDED = 'SUSPENDED',
+}
+
+export enum ConsentCategory {
+  BASIC = 'BASIC',
+  BIOMETRIC = 'BIOMETRIC',
+  LOCATION = 'LOCATION',
+  SCORING = 'SCORING',
+  MARKETING = 'MARKETING',
+}
+
+export enum LicenseClass {
+  // Post-01/01/2025 classes (Law on Road Traffic Order and Safety 2024)
+  B = 'B',
+  C1 = 'C1',
+  C = 'C',
+  D1 = 'D1',
+  D2 = 'D2',
+  D = 'D',
+  // Legacy valid classes mapped in parallel
+  B1_AT = 'B1_AT',
+  B2 = 'B2',
+  LEGACY_C = 'LEGACY_C',
+  LEGACY_D = 'LEGACY_D',
+  LEGACY_E = 'LEGACY_E',
+}
+
+export enum TransmissionType {
+  AT = 'AT',
+  MT = 'MT',
+}
+
+export enum FuelType {
+  GASOLINE = 'GASOLINE',
+  DIESEL = 'DIESEL',
+  HYBRID = 'HYBRID',
+  EV = 'EV',
+}
+
+export enum VehicleSegment {
+  STANDARD = 'STANDARD',
+  LUXURY = 'LUXURY',
+}
+
+export enum VehicleOwnershipType {
+  PERSONAL = 'PERSONAL',
+  MORTGAGED = 'MORTGAGED',
+  AUTHORIZED = 'AUTHORIZED',
+  CORPORATE = 'CORPORATE',
+}
+
+export enum BookingStatus {
+  PENDING_PAYMENT = 'PENDING_PAYMENT',
+  PENDING_APPROVAL = 'PENDING_APPROVAL',
+  CONFIRMED = 'CONFIRMED',
+  AWAITING_FINAL_PAYMENT = 'AWAITING_FINAL_PAYMENT',
+  READY_FOR_HANDOVER = 'READY_FOR_HANDOVER',
+  IN_PROGRESS = 'IN_PROGRESS',
+  OVERDUE = 'OVERDUE',
+  ACCIDENT_IMPOUNDED = 'ACCIDENT_IMPOUNDED',
+  SETTLEMENT_WINDOW_24H = 'SETTLEMENT_WINDOW_24H',
+  DISPUTED = 'DISPUTED',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export const ACTIVE_HOLD_BOOKING_STATUSES: readonly BookingStatus[] = [
+  BookingStatus.PENDING_PAYMENT,
+  BookingStatus.PENDING_APPROVAL,
+  BookingStatus.CONFIRMED,
+  BookingStatus.AWAITING_FINAL_PAYMENT,
+  BookingStatus.READY_FOR_HANDOVER,
+  BookingStatus.IN_PROGRESS,
+  BookingStatus.OVERDUE,
+  BookingStatus.ACCIDENT_IMPOUNDED,
+];
+
+export enum PaymentStep {
+  BOOKING_DEPOSIT_30 = 'BOOKING_DEPOSIT_30',
+  FINAL_70_AND_DEPOSIT = 'FINAL_70_AND_DEPOSIT',
+  FULL_100_SHORT_NOTICE = 'FULL_100_SHORT_NOTICE',
+}
+
+export enum PaymentChannel {
+  VIETQR = 'VIETQR',
+  VNPAY = 'VNPAY',
+  MOMO = 'MOMO',
+  ZALOPAY = 'ZALOPAY',
+  DOMESTIC_CARD = 'DOMESTIC_CARD',
+}
+
+export enum PaymentIntentStatus {
+  PENDING_IPN = 'PENDING_IPN',
+  SUCCEEDED = 'SUCCEEDED',
+  FAILED = 'FAILED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum LedgerAccountType {
+  ASSET = 'ASSET',
+  LIABILITY = 'LIABILITY',
+  REVENUE = 'REVENUE',
+  EXPENSE = 'EXPENSE',
+}
+
+export enum LedgerAccountCode {
+  PSP_CLEARING_ACCOUNT = 'PSP_CLEARING_ACCOUNT',
+  RENTER_SECURITY_DEPOSIT_LIABILITY = 'RENTER_SECURITY_DEPOSIT_LIABILITY',
+  OWNER_PENDING_EARNINGS = 'OWNER_PENDING_EARNINGS',
+  OWNER_RECONCILIATION_BALANCE = 'OWNER_RECONCILIATION_BALANCE',
+  OWNER_ROLLING_RESERVE = 'OWNER_ROLLING_RESERVE',
+  OWNER_HOLIDAY_DEPOSIT = 'OWNER_HOLIDAY_DEPOSIT',
+  TAX_PAYABLE_VAT_GTGT = 'TAX_PAYABLE_VAT_GTGT',
+  TAX_PAYABLE_PIT_TNCN = 'TAX_PAYABLE_PIT_TNCN',
+  PLATFORM_COMMISSION_REVENUE = 'PLATFORM_COMMISSION_REVENUE',
+  INSURANCE_PAYABLE_DNBH = 'INSURANCE_PAYABLE_DNBH',
+  FINE_DEPOSIT_HOLD_30D = 'FINE_DEPOSIT_HOLD_30D',
+  PLATFORM_OWNER_SUPPORT_EXPENSE = 'PLATFORM_OWNER_SUPPORT_EXPENSE',
+  // V2.0 B2B & Commercial Yellow-Plate Transport accounts (licensed TGTT/Bank only)
+  B2B_ACCOUNTS_RECEIVABLE = 'B2B_ACCOUNTS_RECEIVABLE',
+  B2B_CORPORATE_REVENUE = 'B2B_CORPORATE_REVENUE',
+  CHAUFFEUR_PARTNER_PAYABLE = 'CHAUFFEUR_PARTNER_PAYABLE',
+}
+
+export enum HandoverType {
+  CHECK_IN = 'CHECK_IN',
+  CHECK_OUT = 'CHECK_OUT',
+}
+
+export enum SosIncidentType {
+  BREAKDOWN = 'BREAKDOWN',
+  MINOR_COLLISION = 'MINOR_COLLISION',
+  MAJOR_ACCIDENT = 'MAJOR_ACCIDENT',
+  POLICE_IMPOUND = 'POLICE_IMPOUND',
+}
+
+export enum EscalationLevel {
+  L1 = 'L1',
+  L2 = 'L2',
+  L3 = 'L3',
+  L4 = 'L4',
+}
+
+export enum AdminRole {
+  OPS_REVIEWER = 'OPS_REVIEWER',
+  FINANCE_OPS = 'FINANCE_OPS',
+  DISPUTE_LEAD = 'DISPUTE_LEAD',
+  SUPER_ADMIN = 'SUPER_ADMIN',
+}
+
+export enum SystemConfigValueType {
+  NUMBER = 'NUMBER',
+  INTEGER = 'INTEGER',
+  BOOLEAN = 'BOOLEAN',
+  STRING = 'STRING',
+  JSON = 'JSON',
+}
+
+export enum SystemConfigCategory {
+  TAX = 'TAX',
+  PRICING = 'PRICING',
+  RESERVE = 'RESERVE',
+  CANCELLATION = 'CANCELLATION',
+  SURCHARGE = 'SURCHARGE',
+  ELIGIBILITY = 'ELIGIBILITY',
+  TTL = 'TTL',
+  EV = 'EV',
+  FINES = 'FINES',
+}
+
+export enum AuthorizedDriverRole {
+  BOOKER = 'BOOKER',
+  PRIMARY_DRIVER = 'PRIMARY_DRIVER',
+  SECONDARY_DRIVER = 'SECONDARY_DRIVER',
+}
+
+// === V2.0 Domain Enums ===
+export type CityCodeV2 = 'SGN' | 'HAN' | 'DAD' | 'CXR' | 'PQC';
+
+export enum VatEligibilityModel {
+  LEGAL_ENTITY_FLEET = 'LEGAL_ENTITY_FLEET',
+  HOUSEHOLD_BUSINESS_VAT = 'HOUSEHOLD_BUSINESS_VAT',
+  APPROVED_RESELLER_MODEL = 'APPROVED_RESELLER_MODEL',
+  PERSONAL_NO_VAT = 'PERSONAL_NO_VAT',
+}
+
+export type EmptyLegMatchingMode = 'MANUAL_CONCIERGE_PILOT' | 'AUTO_MATCH';
+
+export type TrustScoreMlMode = 'CHAMPION_CHALLENGER_SHADOW' | 'ACTIVE_DECISION';
+
+// === Phase 4 Security & Law 91/2025 Enums ===
+export enum PiiAccessReasonCode {
+  EKYC_MANUAL_REVIEW = 'EKYC_MANUAL_REVIEW',
+  DISPUTE_INVESTIGATION = 'DISPUTE_INVESTIGATION',
+  SOS_EMERGENCY_CALL = 'SOS_EMERGENCY_CALL',
+  POLICE_LEGAL_PACK = 'POLICE_LEGAL_PACK',
+  TAX_AUDIT = 'TAX_AUDIT',
+  ANTIFRAUD_REVIEW = 'ANTIFRAUD_REVIEW',
+}
+
+export enum SensitivePiiFieldType {
+  CCCD_NUMBER = 'CCCD_NUMBER',
+  GPLX_NUMBER = 'GPLX_NUMBER',
+  PASSPORT_NUMBER = 'PASSPORT_NUMBER',
+  TAX_ID_MST = 'TAX_ID_MST',
+  BANK_ACCOUNT_NUMBER = 'BANK_ACCOUNT_NUMBER',
+}
+
+export type RateLimitBucketName =
+  | 'otp'
+  | 'ekyc'
+  | 'booking_create'
+  | 'webhook_ipn'
+  | 'chat_send'
+  | 'ble_unlock';
+
+export type InvariantAlertCode =
+  | 'LEDGER_IMBALANCE'
+  | 'PSP_RECONCILIATION_DRIFT'
+  | 'TAX_ENGINE_DRIFT'
+  | 'IOT_KEYLESS_SLA_BREACH'
+  | 'SOC_L4_SLA_BREACH'
+  | 'FINE_SUPPORT_CIRCUIT_TRIP';

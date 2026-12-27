@@ -1,0 +1,10 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment overrides (never commit)
+.env
+.env.*
+!.env.example
