@@ -44,6 +44,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        missingDimensionStrategy("env", "dev")
     }
 
     buildFeatures {
@@ -67,6 +68,7 @@ android {
     productFlavors {
         create("dev") {
             dimension = "env"
+            isDefault = true
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             resValue("string", "app_name", "Drivo DEV")

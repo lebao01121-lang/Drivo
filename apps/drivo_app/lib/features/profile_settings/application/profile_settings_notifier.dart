@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/domain/session_state.dart';
+import '../../auth/data/auth_repository_impl.dart';
 import '../data/profile_settings_repository_impl.dart';
 import '../domain/profile_settings_entities.dart';
 
@@ -65,23 +67,36 @@ final class ProfileSettingsNotifier extends Notifier<ProfileSettingsState> {
     ref.read(sessionProvider.notifier).setLocale(locale);
   }
 
+  Future<void> signOut() async {
+    final authRepository = ref.read(authRepositoryProvider);
+    ref.read(sessionProvider.notifier).signOut();
+    await authRepository.signOut();
+  }
+
   Future<bool> deleteAccount(AccountDeletionContext context) async {
     state = state.copyWith(isDeleting: true, clearError: true);
+    final authRepository = ref.read(authRepositoryProvider);
+    final sessionNotifier = ref.read(sessionProvider.notifier);
     final useCase = RequestAccountDeletionUseCase(
       ref.read(profileSettingsRepositoryProvider),
     );
     final result = await useCase.execute(context);
     return result.when(
       success: (receipt) {
-        ref.read(sessionProvider.notifier).signOut();
-        state = state.copyWith(isDeleting: false, deletionResult: receipt);
+        if (ref.mounted) {
+          state = state.copyWith(isDeleting: false, deletionResult: receipt);
+        }
+        sessionNotifier.signOut();
+        unawaited(authRepository.signOut());
         return true;
       },
       failure: (failure) {
-        state = state.copyWith(
-          isDeleting: false,
-          errorMessage: failure.message,
-        );
+        if (ref.mounted) {
+          state = state.copyWith(
+            isDeleting: false,
+            errorMessage: failure.message,
+          );
+        }
         return false;
       },
     );

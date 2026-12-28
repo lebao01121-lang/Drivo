@@ -41,6 +41,19 @@ final class SecureAuthTokenStore implements AuthTokenStore {
     }
   }
 
+  /// Đọc cặp token đã lưu trong Keystore/Keychain (trả về `null` nếu chưa có phiên hợp lệ).
+  Future<AuthSessionTokens?> readTokens() async {
+    final accessToken = await readAccessToken();
+    if (accessToken == null || accessToken.trim().isEmpty) {
+      return null;
+    }
+    final refreshToken = await readRefreshToken() ?? '';
+    return AuthSessionTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
+  }
+
   @override
   Future<void> saveTokens(AuthSessionTokens tokens) async {
     await _fallback.saveTokens(tokens);

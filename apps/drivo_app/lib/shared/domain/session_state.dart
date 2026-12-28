@@ -228,10 +228,15 @@ final class SessionState {
   }
 }
 
+/// Ghi đè trạng thái phiên khởi tạo cho Option 1 Startup Flow khi mở ứng dụng thật.
+/// Mặc định trả về `null` để mọi widget test bơm `DrivoApp` vẫn dùng `SessionState.previewDualRole()`.
+final initialSessionStateProvider = Provider<SessionState?>((ref) => null);
+
 /// Bộ điều phối phiên và chuyển đổi vai trò Dual-Role.
 final class SessionController extends Notifier<SessionState> {
   @override
-  SessionState build() => SessionState.previewDualRole();
+  SessionState build() =>
+      ref.watch(initialSessionStateProvider) ?? SessionState.previewDualRole();
 
   /// Chuyển đổi giữa giao diện Khách thuê và Chủ xe.
   Result<UserRole> switchRole(UserRole targetRole) {
@@ -264,7 +269,28 @@ final class SessionController extends Notifier<SessionState> {
     required bool requiresConsent,
     String? displayName,
     String? maskedPhone,
+    SessionDriverLicense? driverLicense,
+    FleetMemberRole? fleetRole,
   }) {
+    final resolvedDriverLicense =
+        driverLicense ??
+        state.driverLicense ??
+        (kycLevel == KycLevel.nfcVerified
+            ? SessionDriverLicense(
+                licenseClass: 'B',
+                isAutomaticOnly: false,
+                issuedAt: DateTime.utc(2020, 6, 1),
+                expiresAt: DateTime.utc(2030, 6, 1),
+                holderBirthDate: DateTime.utc(1995, 4, 15),
+              )
+            : null);
+    final resolvedFleetRole =
+        fleetRole ??
+        (ownerStatus == OwnerStatus.approved &&
+                state.fleetRole == FleetMemberRole.none
+            ? FleetMemberRole.fleetOwner
+            : state.fleetRole);
+
     state = state.copyWith(
       isAuthenticated: true,
       userId: userId,
@@ -275,8 +301,10 @@ final class SessionController extends Notifier<SessionState> {
       consents: requiresConsent
           ? GranularConsentState.initialUnaccepted()
           : GranularConsentState.previewAccepted(),
+      fleetRole: resolvedFleetRole,
       displayName: displayName ?? state.displayName,
       maskedPhone: maskedPhone ?? state.maskedPhone,
+      driverLicense: resolvedDriverLicense,
     );
   }
 
