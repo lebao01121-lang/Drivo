@@ -63,7 +63,18 @@ class _OwnerRequestsScreenState extends ConsumerState<OwnerRequestsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
+              IconButton(
+                key: const Key('owner_requests_refresh_btn'),
+                tooltip: 'Làm mới đơn đặt xe',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => controller.loadRequests(),
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  size: 20,
+                  color: DrivoOwnerTokens.electricTealDark,
+                ),
+              ),
               DecoratedBox(
                 decoration: const ShapeDecoration(
                   color: DrivoOwnerTokens.iceTintBg,

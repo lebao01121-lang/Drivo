@@ -462,7 +462,7 @@ final class SystemConfigRepository {
     "ttl.bank_change_payout_lock_hours": 72,
     "calendar.instant_book_min_health_score": 85,
     "handover.min_required_points": 16,
-    "location.p2p_blur_radius_meters": 500,
+    "location.p2p_blur_radius_meters": 750,
     "ekyc.poc_first_attempt_target_rate": 0.85,
     "ev.soc_tolerance_percent": 3,
     "ev.kwh_unit_price_vnd": 3858,

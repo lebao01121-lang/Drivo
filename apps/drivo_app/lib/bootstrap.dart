@@ -15,6 +15,8 @@ import 'core/config/system_config_provider.dart';
 import 'core/network/api_client_provider.dart';
 import 'core/security/security_guard.dart';
 import 'core/startup/startup_optimizer.dart';
+import 'core/supabase/supabase_auth_service.dart';
+import 'core/supabase/supabase_config.dart';
 import 'features/dev_poc_lab/poc2_map/map_adapter.dart';
 import 'shared/domain/session_state.dart';
 
@@ -94,6 +96,55 @@ Future<void> bootstrap({AppEnv? envOverride}) async {
       ],
     ],
   );
+
+  // Khởi tạo Supabase Auth & kiểm tra phiên đã lưu (nếu chưa đăng nhập → mở /auth/login).
+  final supabaseReady = await SupabaseRuntime.initialize(
+    SupabaseConfig.fromCompileTime(),
+  );
+  if (supabaseReady) {
+    final profile = await container
+        .read(supabaseAuthServiceProvider)
+        .restoreCurrentProfile();
+    final sessionNotifier = container.read(sessionProvider.notifier);
+    if (profile != null) {
+      final roles = <UserRole>{
+        if (profile.roles.contains('renter')) UserRole.renter,
+        if (profile.roles.contains('owner')) UserRole.owner,
+      };
+      if (roles.isEmpty) {
+        roles.add(UserRole.renter);
+      }
+      final activeRole =
+          profile.activeRole == 'owner' && roles.contains(UserRole.owner)
+          ? UserRole.owner
+          : roles.first;
+      sessionNotifier.completeSignIn(
+        userId: profile.userId,
+        roles: roles,
+        activeRole: activeRole,
+        kycLevel: switch (profile.kycLevel) {
+          'nfc_verified' => KycLevel.nfcVerified,
+          'ocr_only' => KycLevel.ocrOnly,
+          _ => KycLevel.none,
+        },
+        ownerStatus: switch (profile.ownerStatus) {
+          'approved' => OwnerStatus.approved,
+          'pending_vneid' => OwnerStatus.pendingVneid,
+          'pending_review' => OwnerStatus.pendingReview,
+          'suspended' => OwnerStatus.suspended,
+          _ => OwnerStatus.notRegistered,
+        },
+        requiresConsent: false,
+        displayName: profile.displayLabel,
+        maskedPhone: profile.maskedContact,
+        email: profile.email,
+      );
+    } else {
+      sessionNotifier.signOut();
+    }
+  } else {
+    container.read(sessionProvider.notifier).signOut();
+  }
 
   startupOptimizer.scheduleNamedAfterFirstFrame(
     <DeferredStartupTask>[

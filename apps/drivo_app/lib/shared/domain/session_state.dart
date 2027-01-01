@@ -134,6 +134,7 @@ final class SessionState {
     this.fleetRole = FleetMemberRole.fleetOwner,
     this.displayName = 'Nguyễn Minh Anh',
     this.maskedPhone = '090***4567',
+    this.email = '',
     this.nonNfcFallbackFlagged = false,
     this.driverLicense,
     this.locale = DrivoLocales.vi,
@@ -182,6 +183,7 @@ final class SessionState {
   final FleetMemberRole fleetRole;
   final String displayName;
   final String maskedPhone;
+  final String email;
   final bool nonNfcFallbackFlagged;
   final SessionDriverLicense? driverLicense;
   final Locale locale;
@@ -205,6 +207,7 @@ final class SessionState {
     FleetMemberRole? fleetRole,
     String? displayName,
     String? maskedPhone,
+    String? email,
     bool? nonNfcFallbackFlagged,
     SessionDriverLicense? driverLicense,
     Locale? locale,
@@ -220,6 +223,7 @@ final class SessionState {
       fleetRole: fleetRole ?? this.fleetRole,
       displayName: displayName ?? this.displayName,
       maskedPhone: maskedPhone ?? this.maskedPhone,
+      email: email ?? this.email,
       nonNfcFallbackFlagged:
           nonNfcFallbackFlagged ?? this.nonNfcFallbackFlagged,
       driverLicense: driverLicense ?? this.driverLicense,
@@ -267,11 +271,16 @@ final class SessionController extends Notifier<SessionState> {
     required KycLevel kycLevel,
     required OwnerStatus ownerStatus,
     required bool requiresConsent,
+    UserRole? activeRole,
     String? displayName,
     String? maskedPhone,
+    String? email,
     SessionDriverLicense? driverLicense,
     FleetMemberRole? fleetRole,
   }) {
+    final resolvedActive = activeRole != null && roles.contains(activeRole)
+        ? activeRole
+        : (roles.contains(UserRole.renter) ? UserRole.renter : UserRole.owner);
     final resolvedDriverLicense =
         driverLicense ??
         state.driverLicense ??
@@ -295,7 +304,7 @@ final class SessionController extends Notifier<SessionState> {
       isAuthenticated: true,
       userId: userId,
       roles: roles,
-      activeRole: UserRole.renter,
+      activeRole: resolvedActive,
       kycLevel: kycLevel,
       ownerStatus: ownerStatus,
       consents: requiresConsent
@@ -304,6 +313,7 @@ final class SessionController extends Notifier<SessionState> {
       fleetRole: resolvedFleetRole,
       displayName: displayName ?? state.displayName,
       maskedPhone: maskedPhone ?? state.maskedPhone,
+      email: email ?? state.email,
       driverLicense: resolvedDriverLicense,
     );
   }

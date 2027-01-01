@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:drivo_core/drivo_core.dart';
 import 'package:drivo_design_system/drivo_design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +13,7 @@ import '../../../dev_poc_lab/poc2_map/map_adapter.dart';
 import '../application/renter_home_notifier.dart';
 import '../application/vehicle_search_list_notifier.dart';
 import '../domain/discovery_entities.dart';
+import 'widgets/drivo_osm_map_view.dart';
 
 /// Màn hình Bản đồ khám phá xe Material 3 (`/r/map` — Tab 2 của Shell 5 tab):
 /// Tái sử dụng trực tiếp [DrivoMapAdapter] / [VietmapSpatialClusterEngine] với:
@@ -41,9 +41,6 @@ class _RenterMapDiscoveryScreenState
   bool _evOnly = false;
   bool _zeroDepositOnly = false;
   int _selectedCardIndex = 0;
-  double _zoomAtScaleStart = 12.6;
-  Offset _lastFocalPoint = Offset.zero;
-  List<MapClusterNode> _lastNodes = const <MapClusterNode>[];
 
   @override
   void initState() {
@@ -279,68 +276,6 @@ class _RenterMapDiscoveryScreenState
     );
   }
 
-  void _handleMapTap(
-    Offset tapPosition,
-    Size size,
-    List<VehicleSearchCardItem> vehicles,
-  ) {
-    final viewport = _viewportNotifier.value;
-    MapClusterNode? closest;
-    double bestDistSq = 36 * 36;
-
-    for (final node in _lastNodes) {
-      final pos = _projectToCanvas(
-        node.latitude,
-        node.longitude,
-        viewport,
-        size,
-      );
-      final dx = pos.dx - tapPosition.dx;
-      final dy = pos.dy - tapPosition.dy;
-      final distSq = dx * dx + dy * dy;
-      if (distSq < bestDistSq) {
-        bestDistSq = distSq;
-        closest = node;
-      }
-    }
-
-    if (closest == null) {
-      return;
-    }
-
-    if (closest.isCluster) {
-      _panToDistrict(
-        closest.latitude,
-        closest.longitude,
-        zoom: math.min(viewport.zoom + 1.5, 15.2),
-      );
-      return;
-    }
-
-    if (vehicles.isNotEmpty) {
-      final matchedIdx = vehicles.indexWhere(
-        (v) => v.id == closest!.singleVehicle?.id,
-      );
-      setState(() {
-        _selectedCardIndex = matchedIdx >= 0
-            ? matchedIdx
-            : (_selectedCardIndex + 1) % vehicles.length;
-      });
-    }
-  }
-
-  Offset _projectToCanvas(
-    double lat,
-    double lng,
-    MapCameraViewport viewport,
-    Size size,
-  ) {
-    final bounds = viewport.bounds;
-    final nx = (lng - bounds.minLng) / (bounds.maxLng - bounds.minLng);
-    final ny = (bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat);
-    return Offset(nx * size.width, ny * size.height);
-  }
-
   DrivoCarIllustrationKind _mapIllustration(VehicleIllustrationKey key) =>
       switch (key) {
         VehicleIllustrationKey.vf6BlueSuv =>
@@ -359,7 +294,7 @@ class _RenterMapDiscoveryScreenState
     final criteria = homeState.criteria;
     final blurRadiusMeters = config.p2pPrivacyBlurRadiusMeters > 0
         ? config.p2pPrivacyBlurRadiusMeters
-        : 500;
+        : 750;
     final targetCity = criteria.cityCode.trim().toUpperCase();
     final cityVehicles = searchState.allVehicles
         .where(
@@ -388,9 +323,6 @@ class _RenterMapDiscoveryScreenState
         : (targetCity == 'SGN' || targetCity.isEmpty
               ? <MapVehiclePin>[...catalogPins, ..._clusterPins]
               : catalogPins);
-    final selectedPoint = selectedVehicle != null
-        ? GeoPoint(selectedVehicle.latitude, selectedVehicle.longitude)
-        : const GeoPoint(10.7872, 106.7498);
 
     return Material(
       color: DrivoHomeTokens.surfaceWhite,
@@ -654,84 +586,37 @@ class _RenterMapDiscoveryScreenState
                             container: true,
                             label:
                                 'Bản đồ hiển thị ${visiblePins.length} vị trí xe',
-                            child: GestureDetector(
+                            child: SizedBox(
                               key: const Key('renter_map_canvas'),
-                              onScaleStart: (details) {
-                                _zoomAtScaleStart =
-                                    _viewportNotifier.value.zoom;
-                                _lastFocalPoint = details.localFocalPoint;
-                              },
-                              onScaleUpdate: (details) {
-                                final current = _viewportNotifier.value;
-                                final delta =
-                                    details.localFocalPoint - _lastFocalPoint;
-                                _lastFocalPoint = details.localFocalPoint;
-                                final bounds = current.bounds;
-                                final lngPerPx =
-                                    (bounds.maxLng - bounds.minLng) /
-                                    math.max(1.0, mapSize.width);
-                                final latPerPx =
-                                    (bounds.maxLat - bounds.minLat) /
-                                    math.max(1.0, mapSize.height);
-                                final nextZoom =
-                                    (_zoomAtScaleStart +
-                                            math.log(details.scale) / math.ln2)
-                                        .clamp(10.5, 16.5);
-                                final rawLat =
-                                    current.center.latitude +
-                                    delta.dy * latPerPx;
-                                final rawLng =
-                                    current.center.longitude -
-                                    delta.dx * lngPerPx;
-                                final nextCenter =
-                                    targetCity == 'SGN' || targetCity.isEmpty
-                                    ? GeoPoint(
-                                        rawLat.clamp(10.55, 11.02),
-                                        rawLng.clamp(106.45, 106.95),
-                                      )
-                                    : GeoPoint(rawLat, rawLng);
-                                _viewportNotifier.value = current.copyWith(
-                                  center: nextCenter,
-                                  zoom: nextZoom,
-                                );
-                              },
-                              onTapUp: (details) => _handleMapTap(
-                                details.localPosition,
-                                mapSize,
-                                filteredVehicles,
-                              ),
-                              child: RepaintBoundary(
-                                child:
-                                    ValueListenableBuilder<MapCameraViewport>(
-                                      valueListenable: _viewportNotifier,
-                                      builder: (context, viewport, _) {
-                                        final nodes = _mapAdapter
-                                            .clusterForViewport(
-                                              vehicles: visiblePins,
-                                              viewport: viewport,
-                                            );
-                                        _lastNodes = nodes;
-                                        final nodesSignature = nodes
-                                            .map((n) => '${n.id}:${n.count}')
-                                            .join('|');
-                                        return CustomPaint(
-                                          size: mapSize,
-                                          painter: _RenterDiscoveryMapPainter(
-                                            viewport: viewport,
-                                            nodes: nodes,
-                                            nodesSignature: nodesSignature,
-                                            selectedVehicleId:
-                                                selectedVehicle?.id,
-                                            selectedPoint: selectedPoint,
-                                            showP2pBlurZone:
-                                                _showP2pBlurZone &&
-                                                selectedVehicle != null &&
-                                                selectedVehicle.isP2pBlurred,
-                                            blurRadiusMeters: blurRadiusMeters,
-                                          ),
-                                        );
-                                      },
-                                    ),
+                              width: mapSize.width,
+                              height: mapSize.height,
+                              child: ValueListenableBuilder<MapCameraViewport>(
+                                valueListenable: _viewportNotifier,
+                                builder: (context, viewport, _) {
+                                  final nodes = _mapAdapter.clusterForViewport(
+                                    vehicles: visiblePins,
+                                    viewport: viewport,
+                                  );
+                                  return DrivoOsmMapView(
+                                    viewportNotifier: _viewportNotifier,
+                                    nodes: nodes,
+                                    blurRadiusMeters: _showP2pBlurZone
+                                        ? blurRadiusMeters
+                                        : 0,
+                                    selectedVehicleId: selectedVehicle?.id,
+                                    onTapVehicle: (vehicleId) {
+                                      final matchedIdx = filteredVehicles
+                                          .indexWhere((v) => v.id == vehicleId);
+                                      if (matchedIdx >= 0) {
+                                        setState(() {
+                                          _selectedCardIndex = matchedIdx;
+                                        });
+                                      }
+                                    },
+                                    onClusterZoom: (lat, lng, zoom) =>
+                                        _panToDistrict(lat, lng, zoom: zoom),
+                                  );
+                                },
                               ),
                             ),
                           ),
@@ -826,7 +711,7 @@ class _RenterMapDiscoveryScreenState
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
-                                        '${_mapAdapter.adapterName} · ${visiblePins.length} xe',
+                                        'OpenStreetMap · ${visiblePins.length} xe',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -1176,198 +1061,6 @@ class _MapCircleControl extends StatelessWidget {
   }
 }
 
-final class _RenterDiscoveryMapPainter extends CustomPainter {
-  const _RenterDiscoveryMapPainter({
-    required this.viewport,
-    required this.nodes,
-    required this.nodesSignature,
-    required this.selectedVehicleId,
-    required this.selectedPoint,
-    required this.showP2pBlurZone,
-    required this.blurRadiusMeters,
-  });
-
-  final MapCameraViewport viewport;
-  final List<MapClusterNode> nodes;
-  final String nodesSignature;
-  final String? selectedVehicleId;
-  final GeoPoint selectedPoint;
-  final bool showP2pBlurZone;
-  final int blurRadiusMeters;
-
-  static const List<GeoPoint> _saigonRiver = <GeoPoint>[
-    GeoPoint(10.865, 106.710),
-    GeoPoint(10.835, 106.720),
-    GeoPoint(10.812, 106.729),
-    GeoPoint(10.792, 106.719),
-    GeoPoint(10.774, 106.707),
-    GeoPoint(10.754, 106.717),
-    GeoPoint(10.730, 106.742),
-    GeoPoint(10.700, 106.752),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) {
-      return;
-    }
-
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFFEDF6F8),
-    );
-
-    final gridPaint = Paint()
-      ..color = const Color(0xFFCBD5E1).withValues(alpha: 0.45)
-      ..strokeWidth = 1;
-    const step = 44.0;
-    for (var x = 0.0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-    }
-    for (var y = 0.0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    final riverPath = Path();
-    for (var i = 0; i < _saigonRiver.length; i++) {
-      final pt = _project(_saigonRiver[i], size);
-      if (i == 0) {
-        riverPath.moveTo(pt.dx, pt.dy);
-      } else {
-        riverPath.lineTo(pt.dx, pt.dy);
-      }
-    }
-    canvas.drawPath(
-      riverPath,
-      Paint()
-        ..color = const Color(0xFF7DD3FC).withValues(alpha: 0.72)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (viewport.zoom - 9.0).clamp(3.0, 14.0)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-
-    if (showP2pBlurZone) {
-      final centerPx = _project(selectedPoint, size);
-      const metersPerLatDegree = 111320.0;
-      final latDelta = blurRadiusMeters / metersPerLatDegree;
-      final pxRadius =
-          (latDelta / (viewport.bounds.maxLat - viewport.bounds.minLat)) *
-          size.height;
-      final maxSafeRadius = math.max(18.0, size.shortestSide * 0.38);
-      final clampedRadius = pxRadius.clamp(18.0, maxSafeRadius);
-      canvas.drawCircle(
-        centerPx,
-        clampedRadius,
-        Paint()..color = DrivoHomeTokens.electricTeal.withValues(alpha: 0.16),
-      );
-      canvas.drawCircle(
-        centerPx,
-        clampedRadius,
-        Paint()
-          ..color = DrivoHomeTokens.electricTeal.withValues(alpha: 0.7)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
-      );
-    }
-
-    final clusterFill = Paint()..color = DrivoHomeTokens.electricTeal;
-    final clusterBorder = Paint()
-      ..color = DrivoHomeTokens.surfaceWhite
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    for (final node in nodes) {
-      final pos = _project(GeoPoint(node.latitude, node.longitude), size);
-      if (pos.dx < -36 ||
-          pos.dx > size.width + 36 ||
-          pos.dy < -24 ||
-          pos.dy > size.height + 24) {
-        continue;
-      }
-      if (node.isCluster) {
-        final radius = (14.0 + math.log(node.count + 1) * 2.8).clamp(
-          15.0,
-          24.0,
-        );
-        canvas.drawCircle(pos, radius, clusterFill);
-        canvas.drawCircle(pos, radius, clusterBorder);
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '${node.count}',
-            style: const TextStyle(
-              color: DrivoHomeTokens.surfaceWhite,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
-        tp.dispose();
-      } else {
-        final isSelected =
-            selectedVehicleId != null &&
-            node.singleVehicle?.id == selectedVehicleId;
-        final label = Money.vnd(node.minPriceVnd).formatCompact();
-        final rect = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: pos, width: 52, height: 24),
-          const Radius.circular(12),
-        );
-        canvas.drawRRect(
-          rect,
-          Paint()
-            ..color = isSelected
-                ? DrivoHomeTokens.electricTeal
-                : DrivoHomeTokens.surfaceWhite,
-        );
-        canvas.drawRRect(
-          rect,
-          Paint()
-            ..color = isSelected
-                ? DrivoHomeTokens.deepNavy
-                : DrivoHomeTokens.electricTeal
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = isSelected ? 1.6 : 1.3,
-        );
-        final tp = TextPainter(
-          text: TextSpan(
-            text: label,
-            style: TextStyle(
-              color: isSelected
-                  ? DrivoHomeTokens.surfaceWhite
-                  : DrivoHomeTokens.deepNavy,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
-        tp.dispose();
-      }
-    }
-  }
-
-  Offset _project(GeoPoint pt, Size size) {
-    final bounds = viewport.bounds;
-    final nx = (pt.longitude - bounds.minLng) / (bounds.maxLng - bounds.minLng);
-    final ny = (bounds.maxLat - pt.latitude) / (bounds.maxLat - bounds.minLat);
-    return Offset(nx * size.width, ny * size.height);
-  }
-
-  @override
-  bool shouldRepaint(covariant _RenterDiscoveryMapPainter oldDelegate) {
-    return oldDelegate.viewport != viewport ||
-        oldDelegate.showP2pBlurZone != showP2pBlurZone ||
-        oldDelegate.blurRadiusMeters != blurRadiusMeters ||
-        oldDelegate.selectedVehicleId != selectedVehicleId ||
-        oldDelegate.selectedPoint != selectedPoint ||
-        oldDelegate.nodesSignature != nodesSignature;
-  }
-}
-
-/// Chuẩn hóa chuỗi tiếng Việt về chữ thường không dấu (hỗ trợ cả NFC và NFD).
 String _normalizeVietnamese(String input) {
   final lower = input.toLowerCase().trim();
   if (lower.isEmpty) {
