@@ -29,7 +29,6 @@ import '../../features/profile_settings/presentation/notification_center_screen.
 import '../../features/profile_settings/presentation/profile_settings_screen.dart';
 import '../../features/profile_settings/presentation/saved_vehicles_screen.dart';
 import '../../features/renter/booking/presentation/booking_creation_screen.dart';
-import '../../features/renter/discovery/presentation/explore_screen.dart';
 import '../../features/renter/discovery/presentation/renter_home_screen.dart';
 import '../../features/renter/discovery/presentation/renter_map_discovery_screen.dart';
 import '../../features/renter/discovery/presentation/vehicle_search_list_screen.dart';
@@ -249,7 +248,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/r/catalog',
         name: 'renter-catalog',
-        builder: (context, state) => const RenterCatalogScreen(),
+        redirect: (context, state) => '/r/search',
       ),
       GoRoute(
         path: '/r/inbox',

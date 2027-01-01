@@ -12,108 +12,125 @@ Future<DiscoveryAreaOption?> showAreaSelectorSheet(
   return showModalBottomSheet<DiscoveryAreaOption>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
     backgroundColor: DrivoHomeTokens.surfaceWhite,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (sheetContext) {
+      final maxSheetHeight = MediaQuery.sizeOf(sheetContext).height * 0.82;
       return SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const _SheetHandle(),
-              const SizedBox(height: 10),
-              const Text(
-                'Chọn khu vực nhận xe',
-                key: Key('area_selector_sheet_title'),
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: DrivoHomeTokens.deepNavy,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxSheetHeight),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const _SheetHandle(),
+                const SizedBox(height: 10),
+                const Text(
+                  'Chọn khu vực nhận xe',
+                  key: Key('area_selector_sheet_title'),
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: DrivoHomeTokens.deepNavy,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'DRIVO tập trung mật độ xe tự lái & xe điện cao nhất tại TP. Hồ Chí Minh.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: DrivoHomeTokens.mutedGray,
+                const SizedBox(height: 4),
+                const Text(
+                  'DRIVO tập trung mật độ xe tự lái & xe điện cao nhất tại TP. Hồ Chí Minh.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: DrivoHomeTokens.mutedGray,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              for (final area in areas)
-                ListTile(
-                  key: Key('area_option_${area.cityCode.toLowerCase()}'),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  leading: Icon(
-                    Icons.location_city_rounded,
-                    color: area.cityCode == selectedCityCode
-                        ? DrivoHomeTokens.electricTeal
-                        : DrivoHomeTokens.bodySlate,
-                  ),
-                  title: Row(
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          area.displayName,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: DrivoHomeTokens.deepNavy,
-                          ),
-                        ),
-                      ),
-                      if (area.isRoadmapV15) ...<Widget>[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: DrivoHomeTokens.goldTagBg,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'Lộ trình V1.5',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: DrivoHomeTokens.goldTagText,
+                const SizedBox(height: 12),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (final area in areas)
+                          ListTile(
+                            key: Key(
+                              'area_option_${area.cityCode.toLowerCase()}',
                             ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            leading: Icon(
+                              Icons.location_city_rounded,
+                              color: area.cityCode == selectedCityCode
+                                  ? DrivoHomeTokens.electricTeal
+                                  : DrivoHomeTokens.bodySlate,
+                            ),
+                            title: Row(
+                              children: <Widget>[
+                                Flexible(
+                                  child: Text(
+                                    area.displayName,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: DrivoHomeTokens.deepNavy,
+                                    ),
+                                  ),
+                                ),
+                                if (area.isRoadmapV15) ...<Widget>[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: DrivoHomeTokens.goldTagBg,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'Lộ trình V1.5',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: DrivoHomeTokens.goldTagText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            subtitle: area.statusNoteVi == null
+                                ? null
+                                : Text(
+                                    area.statusNoteVi!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: DrivoHomeTokens.mutedGray,
+                                    ),
+                                  ),
+                            trailing: area.cityCode == selectedCityCode
+                                ? const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: DrivoHomeTokens.electricTeal,
+                                  )
+                                : null,
+                            onTap: () => Navigator.of(sheetContext).pop(area),
                           ),
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                  subtitle: area.statusNoteVi == null
-                      ? null
-                      : Text(
-                          area.statusNoteVi!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: DrivoHomeTokens.mutedGray,
-                          ),
-                        ),
-                  trailing: area.cityCode == selectedCityCode
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          color: DrivoHomeTokens.electricTeal,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(sheetContext).pop(area),
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       );

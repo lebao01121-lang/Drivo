@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:drivo_api_client/drivo_api_client.dart';
 import 'package:drivo_app/app/app.dart';
 import 'package:drivo_app/app/env/app_env.dart';
 import 'package:drivo_app/app/router/app_router.dart';
 import 'package:drivo_app/core/network/api_client_provider.dart';
+import 'package:drivo_app/features/auth/presentation/auth_screen.dart';
 import 'package:drivo_app/features/renter/discovery/application/renter_home_notifier.dart';
 import 'package:drivo_app/features/renter/discovery/presentation/renter_home_screen.dart';
+import 'package:drivo_app/features/renter/discovery/presentation/vehicle_search_list_screen.dart';
 import 'package:drivo_app/shared/domain/session_state.dart';
 import 'package:drivo_design_system/drivo_design_system.dart';
 import 'package:flutter/services.dart';
@@ -441,6 +445,112 @@ void main() {
           '/r/account',
         );
         expect(find.byKey(const Key('appbar_switch_to_owner')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Option 1 Startup Flow: initialSessionStateProvider unauthenticated mở LoginScreen trước, đăng nhập vào RenterHomeScreen 5 tab, /r/catalog -> /r/search & Đăng xuất xóa token',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final tokenStore = InMemoryAuthTokenStore();
+        final container = ProviderContainer(
+          overrides: [
+            appEnvProvider.overrideWithValue(_testDevEnv),
+            authTokenStoreProvider.overrideWithValue(tokenStore),
+            drivoApiClientProvider.overrideWithValue(_offlineApiClient()),
+            initialSessionStateProvider.overrideWithValue(
+              SessionState.unauthenticated(),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const DrivoApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final router = container.read(appRouterProvider);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/auth/login',
+        );
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(find.byType(RenterHomeScreen), findsNothing);
+        expect(await tokenStore.readAccessToken(), isNull);
+
+        // Nhập SĐT + mật khẩu hợp lệ -> đăng nhập thẳng vào RenterHomeScreen (/r/explore) với thanh 5 tab
+        await tester.enterText(
+          find.byKey(const Key('auth_phone_input')),
+          '0909123456',
+        );
+        await tester.enterText(
+          find.byKey(const Key('auth_password_input')),
+          'Drivo2026',
+        );
+        await tester.tap(find.byKey(const Key('auth_login_submit_btn')));
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/r/explore',
+        );
+        expect(find.byType(RenterHomeScreen), findsOneWidget);
+        expect(find.byKey(const Key('renter_bottom_nav_bar')), findsOneWidget);
+        expect(find.text('Trang chủ'), findsOneWidget);
+        expect(find.text('Bản đồ'), findsOneWidget);
+        expect(find.text('Chuyến đi'), findsOneWidget);
+        expect(find.text('Ưu đãi'), findsOneWidget);
+        expect(find.text('Cá nhân'), findsOneWidget);
+        expect(await tokenStore.readAccessToken(), isNotEmpty);
+
+        final signedInSession = container.read(sessionProvider);
+        expect(signedInSession.driverLicense, isNotNull);
+        expect(signedInSession.driverLicense!.licenseClass, 'B');
+        expect(signedInSession.canAccessOwnerFinance, isTrue);
+
+        // Mở chi tiết xe #DRIVO-VF6 -> nút ĐẶT XE NGAY hoạt động (không bị khóa BR-01)
+        unawaited(router.push('/r/vehicles/veh_hcmc_vf6_01'));
+        await tester.pumpAndSettle();
+        expect(find.text('#DRIVO-VF6'), findsOneWidget);
+        expect(find.textContaining('ĐẶT XE NGAY'), findsOneWidget);
+        expect(find.textContaining('ĐÃ KHÓA (BR-01)'), findsNothing);
+        router.pop();
+        await tester.pumpAndSettle();
+
+        // Tuyến cũ /r/catalog chuyển hướng thẳng sang /r/search (VehicleSearchListScreen)
+        router.go('/r/catalog');
+        await tester.pumpAndSettle();
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/r/search',
+        );
+        expect(find.byType(VehicleSearchListScreen), findsOneWidget);
+
+        // Đăng xuất từ tab Cá nhân xóa sạch token đã lưu và quay về /auth/login
+        await tester.tap(find.text('Cá nhân'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('profile_sign_out_btn')),
+        );
+        await tester.tap(find.byKey(const Key('profile_sign_out_btn')));
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/auth/login',
+        );
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(await tokenStore.readAccessToken(), isNull);
       },
     );
   });

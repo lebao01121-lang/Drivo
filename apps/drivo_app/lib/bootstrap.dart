@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:drivo_analytics/drivo_analytics.dart';
+import 'package:drivo_api_client/drivo_api_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -58,12 +59,41 @@ Future<void> bootstrap({AppEnv? envOverride}) async {
     return true;
   };
 
+  SecureAuthTokenStore? realAppTokenStore;
+  AuthSessionTokens? persistedTokens;
+  if (envOverride == null) {
+    final tokenStore = SecureAuthTokenStore();
+    realAppTokenStore = tokenStore;
+    try {
+      persistedTokens = await tokenStore.readTokens().timeout(
+        const Duration(milliseconds: 350),
+        onTimeout: () => null,
+      );
+    } on MissingPluginException {
+      persistedTokens = null;
+    } on PlatformException {
+      persistedTokens = null;
+    } on Object {
+      persistedTokens = null;
+    }
+  }
+
+  final hasPersistedAccessToken =
+      persistedTokens != null && persistedTokens.accessToken.trim().isNotEmpty;
+
   final container = ProviderContainer(
     overrides: [
       appEnvProvider.overrideWithValue(env),
       analyticsTrackerProvider.overrideWithValue(analytics),
       securityGuardProvider.overrideWithValue(securityGuard),
       startupOptimizerProvider.overrideWithValue(startupOptimizer),
+      if (realAppTokenStore != null) ...[
+        authTokenStoreProvider.overrideWithValue(realAppTokenStore),
+        if (!hasPersistedAccessToken)
+          initialSessionStateProvider.overrideWithValue(
+            SessionState.unauthenticated(),
+          ),
+      ],
     ],
   );
 

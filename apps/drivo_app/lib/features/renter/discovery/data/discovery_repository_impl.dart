@@ -101,6 +101,20 @@ final class DiscoveryRepositoryImpl implements DiscoveryRepository {
           isRoadmapV15: true,
           statusNoteVi: 'Lộ trình mở rộng V2.0',
         ),
+        DiscoveryAreaOption(
+          cityCode: 'CXR',
+          displayName: 'Nha Trang',
+          defaultPickupAddress: 'Đường Trần Phú, Nha Trang',
+          isRoadmapV15: true,
+          statusNoteVi: 'Lộ trình mở rộng V2.0',
+        ),
+        DiscoveryAreaOption(
+          cityCode: 'PQC',
+          displayName: 'Phú Quốc',
+          defaultPickupAddress: 'Dương Đông, Phú Quốc',
+          isRoadmapV15: true,
+          statusNoteVi: 'Lộ trình mở rộng V2.0',
+        ),
       ];
 
   static const Map<String, List<String>> _pickupPresetsByCity =
@@ -135,6 +149,16 @@ final class DiscoveryRepositoryImpl implements DiscoveryRepository {
           'Quận Sơn Trà, Bãi biển Mỹ Khê, Đà Nẵng',
           'Quận Ngũ Hành Sơn, Non Nước, Đà Nẵng',
           'Quận Thanh Khê, Ga Đà Nẵng',
+        ],
+        'CXR': <String>[
+          'Đường Trần Phú, Nha Trang',
+          'Sân bay Quốc tế Cam Ranh',
+          'Phường Lộc Thọ, Nha Trang',
+        ],
+        'PQC': <String>[
+          'Dương Đông, Phú Quốc',
+          'Sân bay Quốc tế Phú Quốc',
+          'An Thới, Phú Quốc',
         ],
       };
 
@@ -296,6 +320,52 @@ final class DiscoveryRepositoryImpl implements DiscoveryRepository {
       ],
       illustrationKey: VehicleIllustrationKey.vf6BlueSuv,
       imageUrl: 'asset:assets/images/vehicles/vf6_showroom.jpg',
+    ),
+    VehicleSummaryDto(
+      id: 'veh_cxr_vf6_08',
+      name: 'VinFast VF 6 Plus',
+      modelYear: 2024,
+      dailyPriceVnd: 680000,
+      rating: 4.9,
+      tripCount: 38,
+      distanceKm: 1.2,
+      locationBadge: 'Giao tận nơi • 1.2 km',
+      cityCode: 'CXR',
+      district: 'Đường Trần Phú, Nha Trang',
+      seats: 5,
+      isEv: true,
+      isZeroDepositEligible: true,
+      isInstantBook: true,
+      supportsDelivery: true,
+      badges: <VehicleBadgeKind>[
+        VehicleBadgeKind.ev,
+        VehicleBadgeKind.zeroDeposit,
+      ],
+      illustrationKey: VehicleIllustrationKey.vf6BlueSuv,
+      imageUrl: 'asset:assets/images/vehicles/vf6_front.jpg',
+    ),
+    VehicleSummaryDto(
+      id: 'veh_pqc_vf3_09',
+      name: 'VinFast VF 3 Base',
+      modelYear: 2024,
+      dailyPriceVnd: 490000,
+      rating: 4.8,
+      tripCount: 41,
+      distanceKm: 1.0,
+      locationBadge: 'Giao tận nơi • 1.0 km',
+      cityCode: 'PQC',
+      district: 'Dương Đông, Phú Quốc',
+      seats: 4,
+      isEv: true,
+      isZeroDepositEligible: true,
+      isInstantBook: true,
+      supportsDelivery: true,
+      badges: <VehicleBadgeKind>[
+        VehicleBadgeKind.ev,
+        VehicleBadgeKind.zeroDeposit,
+      ],
+      illustrationKey: VehicleIllustrationKey.vf3YellowMiniSuv,
+      imageUrl: 'asset:assets/images/vehicles/vf3_front.jpg',
     ),
   ];
 

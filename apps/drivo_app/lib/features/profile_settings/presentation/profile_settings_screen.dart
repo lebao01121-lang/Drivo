@@ -410,7 +410,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
                 ),
               ),
               onPressed: () {
-                ref.read(sessionProvider.notifier).signOut();
+                unawaited(notifier.signOut());
                 if (context.mounted) {
                   _goRoute(context, '/auth/login');
                 }

@@ -20,7 +20,7 @@ import 'package:drivo_app/features/passport_kyc/presentation/passport_kyc_screen
 import 'package:drivo_app/features/renter/booking/application/booking_notifier.dart';
 import 'package:drivo_app/features/renter/booking/domain/booking_creation_entities.dart';
 import 'package:drivo_app/features/renter/discovery/application/discovery_notifier.dart';
-import 'package:drivo_app/features/renter/discovery/presentation/explore_screen.dart';
+import 'package:drivo_app/features/renter/discovery/presentation/renter_home_screen.dart';
 import 'package:drivo_app/features/trust/application/trust_notifier.dart';
 import 'package:drivo_app/features/trust/domain/trust_entities.dart';
 import 'package:drivo_app/features/trust/presentation/trust_profile_screen.dart';
@@ -771,28 +771,57 @@ void main() {
     });
 
     testWidgets(
-      'ExploreScreen renders 5-city chips, bilingual toggle, and V2.0 entry chips',
+      'RenterHomeScreen renders 5-city area selector BottomSheet and V2.0 quick service icons',
       (tester) async {
         await tester.pumpWidget(
-          _wrapTestApp(const Scaffold(body: ExploreScreen())),
+          _wrapTestApp(const Scaffold(body: RenterHomeScreen())),
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('explore_city_dad')), findsOneWidget);
-        expect(find.byKey(const Key('explore_city_cxr')), findsOneWidget);
-        expect(find.byKey(const Key('explore_city_pqc')), findsOneWidget);
         expect(
-          find.byKey(const Key('explore_locale_toggle_btn')),
+          find.byKey(const Key('home_quick_service_chauffeur')),
           findsOneWidget,
         );
         expect(
-          find.byKey(const Key('explore_open_chauffeur_btn')),
+          find.descendant(
+            of: find.byKey(const Key('home_quick_service_chauffeur')),
+            matching: find.text('Có tài xế'),
+          ),
           findsOneWidget,
         );
         expect(
-          find.byKey(const Key('explore_open_passport_kyc_btn')),
+          find.byKey(const Key('home_quick_service_empty_leg')),
           findsOneWidget,
         );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_quick_service_empty_leg')),
+            matching: find.textContaining('Tiện chuyến'),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('home_area_selector_btn')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('area_selector_sheet_title')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('area_option_sgn')), findsOneWidget);
+        expect(find.byKey(const Key('area_option_han')), findsOneWidget);
+        expect(find.byKey(const Key('area_option_dad')), findsOneWidget);
+        expect(find.byKey(const Key('area_option_cxr')), findsOneWidget);
+        expect(find.byKey(const Key('area_option_pqc')), findsOneWidget);
+        expect(find.text('TP. Hồ Chí Minh'), findsWidgets);
+        expect(find.text('Hà Nội'), findsOneWidget);
+        expect(find.text('Đà Nẵng'), findsOneWidget);
+        expect(find.text('Nha Trang'), findsOneWidget);
+        expect(find.text('Phú Quốc'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('area_option_dad')));
+        await tester.pumpAndSettle();
+        expect(find.text('Đà Nẵng'), findsOneWidget);
       },
     );
   });

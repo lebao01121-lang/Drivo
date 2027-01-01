@@ -27,7 +27,10 @@ import 'package:drivo_app/features/payment/application/payment_controller.dart';
 import 'package:drivo_app/features/payment/domain/entities/payment_entities.dart';
 import 'package:drivo_app/features/payment/presentation/electronic_contract_screen.dart';
 import 'package:drivo_app/features/payment/presentation/payment_checkout_screen.dart';
-import 'package:drivo_app/features/renter/discovery/presentation/explore_screen.dart';
+import 'package:drivo_app/features/renter/discovery/presentation/renter_home_screen.dart';
+import 'package:drivo_app/features/renter/discovery/presentation/vehicle_search_list_screen.dart';
+import 'package:drivo_app/features/renter/discovery/presentation/widgets/nearby_vehicle_card.dart';
+import 'package:drivo_app/features/renter/discovery/presentation/widgets/vehicle_full_width_card.dart';
 import 'package:drivo_app/features/renter/guarantee/application/guarantee_notifier.dart';
 import 'package:drivo_app/features/renter/guarantee/presentation/guarantee_checkout_screen.dart';
 import 'package:drivo_app/shared/domain/session_state.dart';
@@ -473,16 +476,39 @@ void main() {
       });
 
       testWidgets(
-        'ExploreScreen vehicle cards và OwnerCalendarScreen Gantt timeline được bọc RepaintBoundary',
+        'RenterHomeScreen, VehicleSearchListScreen vehicle cards và OwnerCalendarScreen Gantt timeline được bọc RepaintBoundary',
         (tester) async {
           await tester.pumpWidget(
             _wrapForTest(
-              const Scaffold(body: ExploreScreen()),
-              scopeKey: const ValueKey('explore_scope'),
+              const Scaffold(body: RenterHomeScreen()),
+              scopeKey: const ValueKey('renter_home_scope'),
             ),
           );
           await tester.pumpAndSettle();
           expect(find.byType(RepaintBoundary), findsWidgets);
+          expect(
+            find.descendant(
+              of: find.byType(NearbyVehicleCard),
+              matching: find.byType(RepaintBoundary),
+            ),
+            findsWidgets,
+          );
+
+          await tester.pumpWidget(
+            _wrapForTest(
+              const VehicleSearchListScreen(),
+              scopeKey: const ValueKey('vehicle_search_list_scope'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(RepaintBoundary), findsWidgets);
+          expect(
+            find.descendant(
+              of: find.byType(VehicleFullWidthCard),
+              matching: find.byType(RepaintBoundary),
+            ),
+            findsWidgets,
+          );
 
           await tester.pumpWidget(
             _wrapForTest(
