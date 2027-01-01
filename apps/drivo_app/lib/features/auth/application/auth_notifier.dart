@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/system_config_provider.dart';
 import '../../../core/security/security_guard.dart';
+import '../../../core/supabase/supabase_auth_service.dart';
 import '../../../shared/domain/session_state.dart';
 import '../data/auth_repository_impl.dart';
 import '../domain/auth_entities.dart';
@@ -178,6 +179,91 @@ final class AuthNotifier extends Notifier<AuthFlowState> {
       password: password,
     );
     return _applySignInResult(result);
+  }
+
+  /// Đăng nhập trực tiếp qua Supabase Auth (Email + Mật khẩu) và nạp vai trò từ `public.profiles`.
+  Future<bool> signInWithSupabaseEmail({
+    required String email,
+    required String password,
+  }) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      state = state.copyWith(
+        errorMessage: 'Vui lòng nhập địa chỉ email hợp lệ.',
+        clearInfo: true,
+      );
+      return false;
+    }
+    if (password.length < 6) {
+      state = state.copyWith(
+        errorMessage: 'Mật khẩu cần tối thiểu 6 ký tự.',
+        clearInfo: true,
+      );
+      return false;
+    }
+
+    state = state.copyWith(isLoading: true, clearError: true, clearInfo: true);
+    final authService = ref.read(supabaseAuthServiceProvider);
+    final result = await authService.signInWithEmail(
+      email: cleanEmail,
+      password: password,
+    );
+    return result.when(
+      success: (profile) {
+        _resendTimer?.cancel();
+        final roles = <UserRole>{
+          if (profile.roles.contains('renter')) UserRole.renter,
+          if (profile.roles.contains('owner')) UserRole.owner,
+        };
+        if (roles.isEmpty) {
+          roles.add(UserRole.renter);
+        }
+        final activeRole =
+            profile.activeRole == 'owner' && roles.contains(UserRole.owner)
+            ? UserRole.owner
+            : roles.first;
+        ref
+            .read(sessionProvider.notifier)
+            .completeSignIn(
+              userId: profile.userId,
+              roles: roles,
+              activeRole: activeRole,
+              kycLevel: _parseKycLevel(profile.kycLevel),
+              ownerStatus: _parseOwnerStatus(profile.ownerStatus),
+              requiresConsent: false,
+              displayName: profile.displayLabel,
+              maskedPhone: profile.maskedContact,
+              email: profile.email,
+            );
+        state = state.copyWith(
+          isLoading: false,
+          otpResendSeconds: 0,
+          clearError: true,
+        );
+        return true;
+      },
+      failure: (failure) {
+        state = state.copyWith(isLoading: false, errorMessage: failure.message);
+        return false;
+      },
+    );
+  }
+
+  /// Vào nhanh bằng tài khoản demo Dual-Role để test giao diện ngay.
+  void enterDemoAccount() {
+    ref
+        .read(sessionProvider.notifier)
+        .completeSignIn(
+          userId: 'preview-user',
+          roles: const <UserRole>{UserRole.renter, UserRole.owner},
+          activeRole: UserRole.renter,
+          kycLevel: KycLevel.nfcVerified,
+          ownerStatus: OwnerStatus.approved,
+          requiresConsent: false,
+          displayName: 'Nguyễn Minh Anh',
+          maskedPhone: '090***4567',
+          email: 'demo@drivo.vn',
+        );
   }
 
   Future<bool> signInWithBiometric() async {

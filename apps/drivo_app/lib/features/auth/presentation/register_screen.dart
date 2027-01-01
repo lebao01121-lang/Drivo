@@ -8,17 +8,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/domain/session_state.dart';
 import '../application/register_controller.dart';
-import 'widgets/granular_consent_bottom_sheet.dart';
-import 'widgets/otp_six_box_input.dart';
-import 'widgets/vietnam_phone_input_formatter.dart';
 
-/// Màn hình ĐĂNG KÝ tài khoản DRIVO (`/auth/register`):
-/// - Thanh tiêu đề phẳng `52dp` (`Tạo tài khoản DRIVO`) + nút quay lại `/auth/login`.
-/// - Dải tín nhiệm eKYC xanh ngọc (`Định danh eKYC 3 phút • Nhận đặc quyền Zero Cọc`).
-/// - Chip chọn vai trò kép (`Khách thuê xe` mặc định vs `Chủ xe / Đối tác`).
-/// - Ô Họ và tên, SĐT tích hợp nút `Gửi OTP`, cụm 6 ô OTP độc lập + đếm ngược 60s.
-/// - Ô Tạo mật khẩu ẩn/hiện, checkbox điều khoản mở BottomSheet đồng ý tách lớp Luật 91/2025.
-/// - Nút CTA `ĐĂNG KÝ & ĐỊNH DANH eKYC` và chân trang neo đáy bằng `SliverFillRemaining`.
+enum _RegisterRoleOption { renter, owner, both }
+
+/// Màn hình ĐĂNG KÝ tài khoản tối giản, lưu trực tiếp trên Supabase Auth & `public.profiles`.
+/// Người dùng chọn vai trò ngay lúc đăng ký: Khách thuê / Chủ xe / Cả hai.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
@@ -28,12 +22,15 @@ class RegisterScreen extends ConsumerStatefulWidget {
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final TextEditingController _fullNameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  _RegisterRoleOption _roleOption = _RegisterRoleOption.both;
 
   @override
   void dispose() {
     _fullNameController.dispose();
+    _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -50,23 +47,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  Future<void> _onSendOtp() async {
-    await ref
-        .read(registerControllerProvider.notifier)
-        .sendOtp(_phoneController.text);
-  }
+  List<UserRole> _selectedRoles() => switch (_roleOption) {
+    _RegisterRoleOption.renter => const <UserRole>[UserRole.renter],
+    _RegisterRoleOption.owner => const <UserRole>[UserRole.owner],
+    _RegisterRoleOption.both => const <UserRole>[
+      UserRole.renter,
+      UserRole.owner,
+    ],
+  };
 
-  Future<void> _onSubmitRegistration() async {
+  Future<void> _onSubmit() async {
     final nextRoute = await ref
         .read(registerControllerProvider.notifier)
-        .submitRegistration(
+        .submitSupabaseRegistration(
           fullName: _fullNameController.text,
-          rawPhone: _phoneController.text,
+          email: _emailController.text,
+          phone: _phoneController.text,
           password: _passwordController.text,
+          selectedRoles: _selectedRoles(),
         );
     if (nextRoute != null && mounted) {
-      final router = GoRouter.maybeOf(context);
-      router?.go(nextRoute);
+      GoRouter.maybeOf(context)?.go(nextRoute);
     }
   }
 
@@ -85,7 +86,44 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         body: SafeArea(
           child: Column(
             children: <Widget>[
-              _RegisterTopBar(onBack: _navigateToLogin),
+              Container(
+                height: 54,
+                decoration: const BoxDecoration(
+                  color: DrivoAuthTokens.surfaceWhite,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: DrivoAuthTokens.segmentedTrackBorder,
+                      width: 0.8,
+                    ),
+                  ),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        key: const Key('register_back_btn'),
+                        tooltip: 'Quay lại Đăng nhập',
+                        onPressed: _navigateToLogin,
+                        icon: const Icon(
+                          Icons.chevron_left_rounded,
+                          size: 26,
+                          color: DrivoAuthTokens.deepNavy,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'Tạo tài khoản DRIVO',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: DrivoAuthTokens.deepNavy,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               Expanded(
                 child: CustomScrollView(
                   keyboardDismissBehavior:
@@ -94,36 +132,79 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            const SizedBox(height: 12),
-                            const _EkycTrustBadge(),
-                            const SizedBox(height: 14),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 8,
+                            const Text(
+                              'Chọn vai trò sử dụng',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: DrivoAuthTokens.deepNavy,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
                               children: <Widget>[
-                                _DualRoleChip(
-                                  chipKey: const Key(
-                                    'register_role_renter_chip',
+                                Expanded(
+                                  child: _RoleOptionCard(
+                                    cardKey: const Key(
+                                      'register_role_renter_chip',
+                                    ),
+                                    icon: Icons.directions_car_outlined,
+                                    title: 'Khách thuê',
+                                    subtitle: 'Tìm & đặt xe',
+                                    selected:
+                                        _roleOption ==
+                                        _RegisterRoleOption.renter,
+                                    onTap: () {
+                                      setState(() {
+                                        _roleOption =
+                                            _RegisterRoleOption.renter;
+                                      });
+                                      controller.selectRole(UserRole.renter);
+                                    },
                                   ),
-                                  label: 'Khách thuê xe',
-                                  selected:
-                                      state.selectedRole == UserRole.renter,
-                                  onTap: () =>
-                                      controller.selectRole(UserRole.renter),
                                 ),
-                                _DualRoleChip(
-                                  chipKey: const Key(
-                                    'register_role_owner_chip',
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _RoleOptionCard(
+                                    cardKey: const Key(
+                                      'register_role_owner_chip',
+                                    ),
+                                    icon: Icons.key_rounded,
+                                    title: 'Chủ xe',
+                                    subtitle: 'Duyệt đơn thuê',
+                                    selected:
+                                        _roleOption ==
+                                        _RegisterRoleOption.owner,
+                                    onTap: () {
+                                      setState(() {
+                                        _roleOption = _RegisterRoleOption.owner;
+                                      });
+                                      controller.selectRole(UserRole.owner);
+                                    },
                                   ),
-                                  label: 'Chủ xe / Đối tác',
-                                  selected:
-                                      state.selectedRole == UserRole.owner,
-                                  onTap: () =>
-                                      controller.selectRole(UserRole.owner),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _RoleOptionCard(
+                                    cardKey: const Key(
+                                      'register_role_both_chip',
+                                    ),
+                                    icon: Icons.swap_horiz_rounded,
+                                    title: 'Cả hai',
+                                    subtitle: 'Đổi vai nhanh',
+                                    selected:
+                                        _roleOption == _RegisterRoleOption.both,
+                                    onTap: () {
+                                      setState(() {
+                                        _roleOption = _RegisterRoleOption.both;
+                                      });
+                                      controller.selectRole(UserRole.renter);
+                                    },
+                                  ),
                                 ),
                               ],
                             ),
@@ -135,116 +216,75 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               textInputAction: TextInputAction.next,
                               style: const TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w400,
                                 color: DrivoAuthTokens.deepNavy,
                               ),
                               decoration: DrivoAuthTokens.authInputDecoration(
-                                labelText: 'Họ và tên (Theo CCCD / GPLX)',
+                                labelText: 'Họ và tên',
                                 hintText: 'Nguyễn Văn Duy',
+                                prefixIcon: const Icon(
+                                  Icons.person_outline_rounded,
+                                  color: DrivoAuthTokens.bodySlate,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              key: const Key('register_email_input'),
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autocorrect: false,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                color: DrivoAuthTokens.deepNavy,
+                              ),
+                              decoration: DrivoAuthTokens.authInputDecoration(
+                                labelText: 'Email',
+                                hintText: 'tenban@gmail.com',
+                                prefixIcon: const Icon(
+                                  Icons.mail_outline_rounded,
+                                  color: DrivoAuthTokens.bodySlate,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
                             TextFormField(
                               key: const Key('register_phone_input'),
                               controller: _phoneController,
                               keyboardType: TextInputType.phone,
                               textInputAction: TextInputAction.next,
-                              inputFormatters: const <TextInputFormatter>[
-                                VietnamPhoneInputFormatter(),
-                              ],
                               style: const TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w400,
                                 color: DrivoAuthTokens.deepNavy,
                               ),
                               decoration: DrivoAuthTokens.authInputDecoration(
-                                labelText: 'Số điện thoại',
+                                labelText: 'Số điện thoại (tùy chọn)',
                                 hintText: '0909 123 456',
-                                suffixIconConstraints: const BoxConstraints(
-                                  minHeight: 34,
-                                  minWidth: 0,
-                                ),
-                                suffixIcon: Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: SizedBox(
-                                    height: 34,
-                                    child: FilledButton(
-                                      key: const Key('register_send_otp_btn'),
-                                      onPressed:
-                                          state.isLoading ||
-                                              state.isCountdownActive
-                                          ? null
-                                          : () => unawaited(_onSendOtp()),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor:
-                                            DrivoAuthTokens.electricTeal,
-                                        foregroundColor:
-                                            DrivoAuthTokens.surfaceWhite,
-                                        disabledBackgroundColor: DrivoAuthTokens
-                                            .electricTeal
-                                            .withValues(alpha: 0.45),
-                                        disabledForegroundColor:
-                                            DrivoAuthTokens.surfaceWhite,
-                                        elevation: 0,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            18,
-                                          ),
-                                        ),
-                                        textStyle: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      child: const Text('Gửi OTP'),
-                                    ),
-                                  ),
+                                prefixIcon: const Icon(
+                                  Icons.phone_outlined,
+                                  color: DrivoAuthTokens.bodySlate,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 16),
-                            const Text(
-                              'Mã xác thực OTP (6 số)',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: DrivoAuthTokens.deepNavy,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            OtpSixBoxInput(
-                              key: const Key('register_otp_input'),
-                              boxKeyPrefix: 'register_otp_box',
-                              initialValue: state.otpCode,
-                              enabled: !state.isLoading,
-                              onChanged: controller.updateOtpCode,
-                            ),
-                            const SizedBox(height: 8),
-                            _OtpCountdownCaption(
-                              state: state,
-                              onResend: () => unawaited(_onSendOtp()),
-                            ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                             TextFormField(
                               key: const Key('register_password_input'),
                               controller: _passwordController,
                               obscureText: state.obscurePassword,
                               obscuringCharacter: '•',
                               textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) =>
-                                  unawaited(_onSubmitRegistration()),
+                              onFieldSubmitted: (_) => unawaited(_onSubmit()),
                               style: const TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: 1.0,
                                 color: DrivoAuthTokens.deepNavy,
                               ),
                               decoration: DrivoAuthTokens.authInputDecoration(
-                                labelText: 'Tạo mật khẩu',
-                                hintText: '••••••••••',
+                                labelText: 'Mật khẩu (tối thiểu 6 ký tự)',
+                                hintText: '••••••••',
+                                prefixIcon: const Icon(
+                                  Icons.lock_outline_rounded,
+                                  color: DrivoAuthTokens.bodySlate,
+                                ),
                                 suffixIcon: IconButton(
                                   key: const Key(
                                     'register_password_visibility_toggle',
@@ -259,49 +299,68 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined,
                                     color: DrivoAuthTokens.bodySlate,
-                                    size: 22,
                                   ),
                                 ),
                               ),
                             ),
                             const SizedBox(height: 14),
-                            _TermsConsentRow(
-                              accepted: state.termsAccepted,
-                              onToggleAccepted: () => controller
-                                  .setTermsAccepted(!state.termsAccepted),
-                              onOpenConsentSheet: () => unawaited(
-                                showGranularConsentBottomSheet(context),
+                            InkWell(
+                              key: const Key('register_terms_checkbox'),
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => controller.setTermsAccepted(
+                                !state.termsAccepted,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Checkbox(
+                                      value: state.termsAccepted,
+                                      activeColor: DrivoAuthTokens.electricTeal,
+                                      onChanged: (val) => controller
+                                          .setTermsAccepted(val ?? false),
+                                    ),
+                                    const Expanded(
+                                      child: Text(
+                                        'Tôi đồng ý với Điều khoản & Chính sách bảo mật của DRIVO.',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: DrivoAuthTokens.bodyTerms,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             if (state.errorMessage != null) ...<Widget>[
                               const SizedBox(height: 10),
-                              Text(
-                                state.errorMessage!,
+                              Container(
                                 key: const Key('register_error_text'),
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFFDC2626),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: const Color(0xFFFECACA),
+                                  ),
                                 ),
-                              ),
-                            ],
-                            if (state.infoMessage != null) ...<Widget>[
-                              const SizedBox(height: 8),
-                              Text(
-                                state.infoMessage!,
-                                key: const Key('register_info_text'),
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: DrivoAuthTokens.emeraldTrust,
+                                child: Text(
+                                  state.errorMessage!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFFDC2626),
+                                  ),
                                 ),
                               ),
                             ],
                             const Spacer(),
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 16),
                             SizedBox(
                               height: 52,
-                              width: double.infinity,
                               child: FilledButton(
                                 key: const Key('register_submit_btn'),
                                 style: DrivoAuthTokens.primaryPillButtonStyle(
@@ -309,69 +368,51 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 ),
                                 onPressed: state.isLoading
                                     ? null
-                                    : () => unawaited(_onSubmitRegistration()),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Flexible(
-                                      child: Text(
-                                        state.isLoading
-                                            ? 'ĐANG KHỞI TẠO...'
-                                            : 'ĐĂNG KÝ & ĐỊNH DANH eKYC',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    if (!state.isLoading) ...<Widget>[
-                                      const SizedBox(width: 8),
-                                      const Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 18,
-                                        color: DrivoAuthTokens.surfaceWhite,
-                                      ),
-                                    ],
-                                  ],
-                                ),
+                                    : () => unawaited(_onSubmit()),
+                                child: state.isLoading
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text('TẠO TÀI KHOẢN'),
                               ),
                             ),
-                            const SizedBox(height: 14),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: Wrap(
-                                alignment: WrapAlignment.center,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: <Widget>[
-                                  const Text(
-                                    'Đã có tài khoản? ',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w400,
-                                      color: DrivoAuthTokens.bodyDark,
-                                    ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                const Text(
+                                  'Đã có tài khoản? ',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: DrivoAuthTokens.bodyDark,
                                   ),
-                                  InkWell(
-                                    key: const Key('register_goto_login_link'),
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: _navigateToLogin,
-                                    child: const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 2,
-                                        vertical: 4,
-                                      ),
-                                      child: Text(
-                                        'Đăng nhập',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color:
-                                              DrivoAuthTokens.electricTealDark,
-                                        ),
+                                ),
+                                InkWell(
+                                  key: const Key('register_goto_login_link'),
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: _navigateToLogin,
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 4,
+                                    ),
+                                    child: Text(
+                                      'Đăng nhập',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: DrivoAuthTokens.electricTealDark,
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -388,306 +429,81 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 }
 
-class _RegisterTopBar extends StatelessWidget {
-  const _RegisterTopBar({required this.onBack});
-
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 52,
-      decoration: const BoxDecoration(
-        color: DrivoAuthTokens.surfaceWhite,
-        border: Border(
-          bottom: BorderSide(
-            color: DrivoAuthTokens.segmentedTrackBorder,
-            width: 0.8,
-          ),
-        ),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton(
-              key: const Key('register_back_btn'),
-              tooltip: 'Quay lại Đăng nhập',
-              onPressed: onBack,
-              icon: const Icon(
-                Icons.chevron_left_rounded,
-                size: 26,
-                color: DrivoAuthTokens.deepNavy,
-              ),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 52),
-            child: Text(
-              'Tạo tài khoản DRIVO',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: DrivoAuthTokens.deepNavy,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EkycTrustBadge extends StatelessWidget {
-  const _EkycTrustBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('register_ekyc_trust_badge'),
-      constraints: const BoxConstraints(minHeight: 38),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: DrivoAuthTokens.emeraldBadgeBg,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Icon(
-            Icons.verified_user_rounded,
-            size: 17,
-            color: DrivoAuthTokens.emeraldTrustBright,
-          ),
-          SizedBox(width: 8),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Định danh eKYC 3 phút • Nhận đặc quyền Zero Cọc',
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: DrivoAuthTokens.emeraldTrust,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DualRoleChip extends StatelessWidget {
-  const _DualRoleChip({
-    required this.chipKey,
-    required this.label,
+class _RoleOptionCard extends StatelessWidget {
+  const _RoleOptionCard({
+    required this.cardKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
     required this.selected,
     required this.onTap,
   });
 
-  final Key chipKey;
-  final String label;
+  final Key cardKey;
+  final IconData icon;
+  final String title;
+  final String subtitle;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkWell(
-        key: chipKey,
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
+    return InkWell(
+      key: cardKey,
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        decoration: BoxDecoration(
+          color: selected
+              ? DrivoAuthTokens.electricTeal.withValues(alpha: 0.1)
+              : DrivoAuthTokens.surfaceWhite,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
             color: selected
                 ? DrivoAuthTokens.electricTeal
-                : DrivoAuthTokens.surfaceWhite,
-            borderRadius: BorderRadius.circular(18),
-            border: selected
-                ? null
-                : Border.all(color: DrivoAuthTokens.outlineBorder, width: 1),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (selected) ...<Widget>[
-                const Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: DrivoAuthTokens.surfaceWhite,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? DrivoAuthTokens.surfaceWhite
-                      : DrivoAuthTokens.bodyDark,
-                ),
-              ),
-            ],
+                : DrivoAuthTokens.outlineBorder,
+            width: selected ? 1.8 : 1,
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _OtpCountdownCaption extends StatelessWidget {
-  const _OtpCountdownCaption({required this.state, required this.onResend});
-
-  final RegisterFlowState state;
-  final VoidCallback onResend;
-
-  @override
-  Widget build(BuildContext context) {
-    if (state.isCountdownActive) {
-      return Text(
-        'Gửi lại sau ${state.otpResendSeconds}s',
-        key: const Key('register_otp_countdown_text'),
-        style: const TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w400,
-          color: DrivoAuthTokens.mutedGray,
-        ),
-      );
-    }
-    if (state.canResendOtp) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: InkWell(
-          key: const Key('register_otp_resend_link'),
-          borderRadius: BorderRadius.circular(4),
-          onTap: state.isLoading ? null : onResend,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 2),
-            child: Text(
-              'Gửi lại mã OTP',
+        child: Column(
+          children: <Widget>[
+            Icon(
+              icon,
+              size: 22,
+              color: selected
+                  ? DrivoAuthTokens.electricTealDark
+                  : DrivoAuthTokens.bodySlate,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: DrivoAuthTokens.electricTealDark,
+                fontWeight: FontWeight.w700,
+                color: selected
+                    ? DrivoAuthTokens.electricTealDark
+                    : DrivoAuthTokens.deepNavy,
               ),
             ),
-          ),
-        ),
-      );
-    }
-    return const Text(
-      'Nhấn Gửi OTP để nhận mã xác thực 6 chữ số',
-      key: Key('register_otp_countdown_text'),
-      style: TextStyle(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w400,
-        color: DrivoAuthTokens.mutedGray,
-      ),
-    );
-  }
-}
-
-class _TermsConsentRow extends StatelessWidget {
-  const _TermsConsentRow({
-    required this.accepted,
-    required this.onToggleAccepted,
-    required this.onOpenConsentSheet,
-  });
-
-  final bool accepted;
-  final VoidCallback onToggleAccepted;
-  final VoidCallback onOpenConsentSheet;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Semantics(
-            checked: accepted,
-            child: InkWell(
-              key: const Key('register_terms_checkbox'),
-              borderRadius: BorderRadius.circular(4),
-              onTap: onToggleAccepted,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: accepted
-                      ? DrivoAuthTokens.electricTeal
-                      : DrivoAuthTokens.surfaceWhite,
-                  borderRadius: BorderRadius.circular(4),
-                  border: accepted
-                      ? null
-                      : Border.all(
-                          color: DrivoAuthTokens.otpBorder,
-                          width: 1.5,
-                        ),
-                ),
-                child: accepted
-                    ? const Icon(
-                        Icons.check_rounded,
-                        size: 15,
-                        color: DrivoAuthTokens.surfaceWhite,
-                      )
-                    : null,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                fontWeight: FontWeight.w400,
-                color: DrivoAuthTokens.bodyTerms,
+                fontSize: 10.5,
+                color: DrivoAuthTokens.mutedGray,
               ),
-              children: <InlineSpan>[
-                const TextSpan(text: 'Tôi đồng ý với '),
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: GestureDetector(
-                    key: const Key('register_terms_link'),
-                    onTap: onOpenConsentSheet,
-                    child: const Text(
-                      'Điều khoản & Chính sách bảo mật',
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        fontWeight: FontWeight.w600,
-                        color: DrivoAuthTokens.electricTealDark,
-                      ),
-                    ),
-                  ),
-                ),
-                const TextSpan(text: ' của DRIVO'),
-              ],
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

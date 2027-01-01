@@ -74,11 +74,10 @@ class DrivoSecureScreenPlugin :
     }
 
     override fun setSecureModeEnabled(enabled: Boolean) {
-        secureModeEnabled = enabled
-        if (!enabled) {
-            activeWatermarkText = null
-        }
-        applyWindowSecureFlag(enabled)
+        // Đã tắt chống chụp / quay màn hình theo yêu cầu dự án.
+        secureModeEnabled = false
+        activeWatermarkText = null
+        applyWindowSecureFlag(false)
         emitEvent("secureModeChanged")
     }
 
@@ -111,11 +110,8 @@ class DrivoSecureScreenPlugin :
         val currentActivity = activity ?: return
         currentActivity.runOnUiThread {
             val window = currentActivity.window ?: return@runOnUiThread
-            if (enabled) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
+            // Luôn gỡ FLAG_SECURE để cho phép chụp & quay màn hình ở mọi màn hình.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 

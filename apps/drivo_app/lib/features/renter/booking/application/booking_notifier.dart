@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/feature_flags_provider.dart';
 import '../../../../core/config/system_config_provider.dart';
+import '../../../../core/supabase/supabase_booking_service.dart';
+import '../../../../shared/domain/booking_sync_bus.dart';
+import '../../../../shared/domain/session_state.dart';
 import '../../../growth/data/growth_repository_impl.dart';
 import '../../../growth/domain/growth_entities.dart';
 import '../../discovery/domain/discovery_entities.dart';
@@ -323,7 +326,73 @@ final class BookingCreationNotifier extends Notifier<BookingCreationState> {
     );
 
     return result.when(
-      success: (receipt) {
+      success: (receipt) async {
+        final session = ref.read(sessionProvider);
+        final renterName = session.displayName.trim().isNotEmpty
+            ? session.displayName.trim()
+            : (session.email.isNotEmpty
+                  ? session.email.split('@').first
+                  : 'Khách thuê Drivo');
+        final totalDays = receipt.endAtUtc
+            .difference(receipt.startAtUtc)
+            .inDays
+            .clamp(1, 365);
+        final plate =
+            '51K-${receipt.vehicleId.hashCode.abs() % 900 + 100}.88';
+
+        // 1. Đẩy sang bus cục bộ (demo offline: Chủ xe thấy đơn ngay lập tức).
+        ref
+            .read(sharedBookingSyncBusProvider.notifier)
+            .upsertOrder(
+              SharedBookingOrder(
+                bookingCode: receipt.bookingId,
+                vehicleId: receipt.vehicleId,
+                vehicleTitle: receipt.vehicleTitle,
+                vehiclePlate: plate,
+                renterName: renterName,
+                pickupLabel: state.vehicle.district,
+                startAtUtc: receipt.startAtUtc,
+                endAtUtc: receipt.endAtUtc,
+                days: totalDays,
+                totalVnd: receipt.totalCustomerVnd,
+                securityDepositVnd: receipt.securityDepositVnd,
+                status: 'PENDING_OWNER_APPROVAL',
+                createdAtUtc: DateTime.now().toUtc(),
+                isEvVehicle: state.vehicle.isEv,
+              ),
+            );
+
+        // 2. Đồng bộ trực tiếp lên Supabase `public.bookings` (await để đảm bảo Chủ xe thấy ngay).
+        final supaBookings = ref.read(supabaseBookingServiceProvider);
+        if (supaBookings.isAvailable) {
+          final createdRemote = await supaBookings.createBooking(
+            bookingCode: receipt.bookingId,
+            renterName: renterName,
+            renterPhone: session.maskedPhone,
+            vehicleId: receipt.vehicleId,
+            vehicleName: receipt.vehicleTitle,
+            vehiclePlate: plate,
+            pickupLabel: state.vehicle.district,
+            startTimeUtc: receipt.startAtUtc,
+            endTimeUtc: receipt.endAtUtc,
+            days: totalDays,
+            totalVnd: receipt.totalCustomerVnd,
+          );
+          if (createdRemote == null && ref.mounted) {
+            state = state.copyWith(
+              isSubmitting: false,
+              errorMessage:
+                  'Không thể đồng bộ đơn đặt xe lên Supabase. Kiểm tra kết nối mạng và quyền RLS bảng bookings.',
+            );
+            return null;
+          }
+        }
+
+        if (!ref.mounted) {
+          return receipt;
+        }
+
+        // 3. Cập nhật danh sách chuyến đi của Khách thuê với trạng thái chờ chủ xe duyệt.
         ref
             .read(renterTripsNotifierProvider.notifier)
             .addCreatedTrip(
@@ -331,7 +400,7 @@ final class BookingCreationNotifier extends Notifier<BookingCreationState> {
                 bookingId: receipt.bookingId,
                 vehicleId: receipt.vehicleId,
                 vehicleTitle: receipt.vehicleTitle,
-                statusApiValue: receipt.statusApiValue,
+                statusApiValue: 'PENDING_APPROVAL',
                 startAtUtc: receipt.startAtUtc,
                 endAtUtc: receipt.endAtUtc,
                 totalCustomerVnd: receipt.totalCustomerVnd,

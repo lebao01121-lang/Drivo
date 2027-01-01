@@ -134,6 +134,7 @@ final class SessionState {
     this.fleetRole = FleetMemberRole.fleetOwner,
     this.displayName = 'Nguyễn Minh Anh',
     this.maskedPhone = '090***4567',
+    this.email = '',
     this.nonNfcFallbackFlagged = false,
     this.driverLicense,
     this.locale = DrivoLocales.vi,
@@ -182,6 +183,7 @@ final class SessionState {
   final FleetMemberRole fleetRole;
   final String displayName;
   final String maskedPhone;
+  final String email;
   final bool nonNfcFallbackFlagged;
   final SessionDriverLicense? driverLicense;
   final Locale locale;
@@ -205,6 +207,7 @@ final class SessionState {
     FleetMemberRole? fleetRole,
     String? displayName,
     String? maskedPhone,
+    String? email,
     bool? nonNfcFallbackFlagged,
     SessionDriverLicense? driverLicense,
     Locale? locale,
@@ -220,6 +223,7 @@ final class SessionState {
       fleetRole: fleetRole ?? this.fleetRole,
       displayName: displayName ?? this.displayName,
       maskedPhone: maskedPhone ?? this.maskedPhone,
+      email: email ?? this.email,
       nonNfcFallbackFlagged:
           nonNfcFallbackFlagged ?? this.nonNfcFallbackFlagged,
       driverLicense: driverLicense ?? this.driverLicense,
@@ -262,14 +266,19 @@ final class SessionController extends Notifier<SessionState> {
     required KycLevel kycLevel,
     required OwnerStatus ownerStatus,
     required bool requiresConsent,
+    UserRole? activeRole,
     String? displayName,
     String? maskedPhone,
+    String? email,
   }) {
+    final resolvedActive = activeRole != null && roles.contains(activeRole)
+        ? activeRole
+        : (roles.contains(UserRole.renter) ? UserRole.renter : UserRole.owner);
     state = state.copyWith(
       isAuthenticated: true,
       userId: userId,
       roles: roles,
-      activeRole: UserRole.renter,
+      activeRole: resolvedActive,
       kycLevel: kycLevel,
       ownerStatus: ownerStatus,
       consents: requiresConsent
@@ -277,6 +286,16 @@ final class SessionController extends Notifier<SessionState> {
           : GranularConsentState.previewAccepted(),
       displayName: displayName ?? state.displayName,
       maskedPhone: maskedPhone ?? state.maskedPhone,
+      email: email ?? state.email,
+      driverLicense:
+          state.driverLicense ??
+          SessionDriverLicense(
+            licenseClass: 'B',
+            isAutomaticOnly: false,
+            issuedAt: DateTime.utc(2020, 6, 1),
+            expiresAt: DateTime.utc(2030, 6, 1),
+            holderBirthDate: DateTime.utc(1995, 4, 15),
+          ),
     );
   }
 

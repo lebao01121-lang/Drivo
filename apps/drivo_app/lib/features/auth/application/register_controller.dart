@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/system_config_provider.dart';
+import '../../../core/supabase/supabase_auth_service.dart';
 import '../../../shared/domain/session_state.dart';
 import '../../consent_privacy/domain/consent_entities.dart';
 import '../data/auth_repository_impl.dart';
@@ -186,6 +187,108 @@ final class RegisterController extends Notifier<RegisterFlowState> {
       failure: (failure) {
         state = state.copyWith(isLoading: false, errorMessage: failure.message);
         return false;
+      },
+    );
+  }
+
+  /// Đăng ký tài khoản mới trực tiếp trên Supabase Auth & lưu vai trò vào `public.profiles`.
+  Future<String?> submitSupabaseRegistration({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+    required List<UserRole> selectedRoles,
+  }) async {
+    final cleanName = fullName.trim();
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanName.length < 2) {
+      state = state.copyWith(
+        errorMessage: 'Vui lòng nhập họ và tên đầy đủ.',
+        clearInfo: true,
+      );
+      return null;
+    }
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      state = state.copyWith(
+        errorMessage: 'Vui lòng nhập địa chỉ email hợp lệ.',
+        clearInfo: true,
+      );
+      return null;
+    }
+    if (password.length < 6) {
+      state = state.copyWith(
+        errorMessage: 'Mật khẩu cần tối thiểu 6 ký tự.',
+        clearInfo: true,
+      );
+      return null;
+    }
+    if (!state.termsAccepted) {
+      state = state.copyWith(
+        errorMessage: 'Vui lòng đồng ý với Điều khoản & Chính sách bảo mật.',
+        clearInfo: true,
+      );
+      return null;
+    }
+
+    final effectiveRoles = selectedRoles.isEmpty
+        ? const <UserRole>[UserRole.renter]
+        : selectedRoles;
+    final roleStrings = effectiveRoles
+        .map((r) => r == UserRole.owner ? 'owner' : 'renter')
+        .toList(growable: false);
+    final initialActive = effectiveRoles.contains(UserRole.renter)
+        ? 'renter'
+        : 'owner';
+
+    state = state.copyWith(isLoading: true, clearError: true, clearInfo: true);
+    final authService = ref.read(supabaseAuthServiceProvider);
+    final result = await authService.registerWithEmail(
+      fullName: cleanName,
+      email: cleanEmail,
+      phone: phone.trim(),
+      password: password,
+      roles: roleStrings,
+      activeRole: initialActive,
+    );
+
+    return result.when(
+      success: (profile) {
+        final roles = <UserRole>{
+          if (profile.roles.contains('renter')) UserRole.renter,
+          if (profile.roles.contains('owner')) UserRole.owner,
+        };
+        if (roles.isEmpty) {
+          roles.add(UserRole.renter);
+        }
+        final activeRole =
+            profile.activeRole == 'owner' && roles.contains(UserRole.owner)
+            ? UserRole.owner
+            : roles.first;
+        ref
+            .read(sessionProvider.notifier)
+            .completeSignIn(
+              userId: profile.userId,
+              roles: roles,
+              activeRole: activeRole,
+              kycLevel: KycLevel.nfcVerified,
+              ownerStatus: profile.isOwnerApproved
+                  ? OwnerStatus.approved
+                  : OwnerStatus.notRegistered,
+              requiresConsent: false,
+              displayName: profile.displayLabel,
+              maskedPhone: profile.maskedContact,
+              email: profile.email,
+            );
+        state = state.copyWith(
+          isLoading: false,
+          infoMessage: 'Tạo tài khoản thành công!',
+          clearError: true,
+        );
+        return activeRole.homePath;
+      },
+      failure: (failure) {
+        state = state.copyWith(isLoading: false, errorMessage: failure.message);
+        return null;
       },
     );
   }

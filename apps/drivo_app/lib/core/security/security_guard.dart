@@ -337,24 +337,22 @@ final class RuntimeSecurityGuard implements SecurityGuard {
     bool enabled, {
     SecureScreenWatermarkConfig? watermark,
   }) async {
+    // Luôn tắt FLAG_SECURE / lớp phủ chống chụp màn hình trên toàn ứng dụng.
     try {
-      await _secureScreen.setSensitiveProtection(enabled, watermark: watermark);
+      await _secureScreen.setSensitiveProtection(false);
     } on MissingPluginException {
       // Môi trường unit/widget test.
     } on PlatformException {
       // Không có Activity gắn kết.
     }
-    final summary = enabled && watermark != null
-        ? '${watermark.userLabel} · ${watermark.screenCode} · ${watermark.sessionTag}'
-        : null;
     _status = RuntimeSecurityStatus(
       initialized: _status.initialized,
       attestationProvider: _status.attestationProvider,
       detectedThreats: _status.detectedThreats,
-      secureScreenActive: enabled,
+      secureScreenActive: false,
       environment: _status.environment,
       lastAttestationToken: _status.lastAttestationToken,
-      activeWatermarkSummary: summary,
+      activeWatermarkSummary: null,
     );
   }
 

@@ -8,5 +8,7 @@
   "MAP_STYLE_URL": "https://maps-dev.drivo.vn/style.json",
   "VIETMAP_API_KEY": "",
   "SUPPORT_HOTLINE": "1900-0000-00",
-  "ENABLE_DEBUG_BANNER": true
+  "ENABLE_DEBUG_BANNER": false,
+  "SUPABASE_URL": "https://hphoyaabbhcjdihuynqf.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_y4ANCKZl4LD5Ic27se2myg_WnhL0Odi"
 }

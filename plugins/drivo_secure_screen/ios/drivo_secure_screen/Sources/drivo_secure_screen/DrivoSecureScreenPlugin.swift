@@ -48,14 +48,11 @@ public class DrivoSecureScreenPlugin: NSObject, FlutterPlugin, SecureScreenHostA
   }
 
   func setSecureModeEnabled(enabled: Bool) throws {
-    secureModeEnabled = enabled
-    if !enabled {
-      activeWatermarkConfig = nil
-      removePrivacyShield()
-      removeDynamicWatermark()
-    } else if let config = activeWatermarkConfig {
-      showDynamicWatermark(config: config)
-    }
+    // Đã tắt chống chụp / quay màn hình theo yêu cầu dự án.
+    secureModeEnabled = false
+    activeWatermarkConfig = nil
+    removePrivacyShield()
+    removeDynamicWatermark()
     emitEvent(type: "secureModeChanged")
   }
 
